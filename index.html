@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f6b45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Leitor de códigos</title>
+<style>
+:root{--paper:#fbfaf6;--ink:#1d2a22;--mute:#5d6b62;--line:#dfe3dc;--green:#2f6b45;--ok:#e3f1e6;--warn:#fbe6dc}
+@media (prefers-color-scheme:dark){:root{--paper:#141a16;--ink:#e8efe9;--mute:#9fb0a5;--line:#2c3a31;--green:#4d9a67;--ok:#1f3527;--warn:#3d2a22}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 12px);min-height:100dvh;display:flex;flex-direction:column;gap:10px}
+h1{font-size:20px;margin:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chips label{border:1px solid var(--line);border-radius:999px;padding:8px 14px;display:inline-flex;gap:6px;align-items:center}
+.chips input{accent-color:var(--green)}
+button,.btn{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--ink);background:transparent;color:var(--ink);padding:10px 14px;text-decoration:none;text-align:center}
+.big{background:var(--green);border-color:var(--green);color:#fff;min-height:60px;font-size:18px;width:100%}
+.vwrap{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:42vh}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.mira{position:absolute;left:8%;right:8%;top:35%;height:30%;border:3px solid rgba(255,255,255,.85);border-radius:10px;transition:border-color .1s,background .1s}
+.mira.hit{border-color:#5fe08a;background:rgba(95,224,138,.25)}
+#msg{font-size:14px;color:var(--mute);min-height:20px}
+#lista{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.it{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.it.novo{background:var(--ok)}
+.it b{font-variant-numeric:tabular-nums}
+.it button{padding:6px 10px;font-size:14px}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+[hidden]{display:none!important}
+.err{background:var(--warn);border-radius:10px;padding:10px}
+</style>
+</head>
+<body>
+<div class="row" style="justify-content:space-between"><h1>Leitor de códigos</h1><span id="ct" style="color:var(--mute)">0 lidos</span></div>
+<div class="row chips"><label><input type="radio" name="modo" value="mercado" checked> No mercado</label><label><input type="radio" name="modo" value="casa"> Em casa: dar baixa</label></div>
+<button class="big" id="go" type="button">Abrir câmera</button>
+<div class="vwrap" id="vw" hidden><video id="v" playsinline muted autoplay></video><div class="mira" id="mira"></div></div>
+<div id="msg">A câmera fica aberta e lê um código atrás do outro. Cada leitura apita.</div>
+<div id="lista"></div>
+<div class="bar"><button id="limpa" type="button">Limpar</button><button id="envia" type="button" class="big" style="min-height:48px;font-size:16px">Enviar para o app</button></div>
+<div id="pos" hidden class="err" style="background:var(--ok)">Códigos copiados. Abra o app, toque em <b>Ler códigos de barras</b> e depois em <b>Colar do leitor</b>.<div class="row" style="margin-top:8px"><a class="btn" id="abreApp" href="https://claude.ai/artifact/BvDufDptJgFxXjqYznSjKq">Abrir o app</a></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const K='leitor-codigos-v1';
+let st={modo:'mercado',itens:[]};try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st=s}catch(_){}
+const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
+document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva()}});
+function render(novo){
+  const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n+(n===1?' lido':' lidos');
+  $('lista').innerHTML=st.itens.map((x,i)=>`<div class="it${x.cod===novo?' novo':''}"><span><b>${x.cod}</b>${x.n>1?' &times; '+x.n:''}</span><span class="row"><button type="button" data-m="${i}" aria-label="tirar um">−</button><button type="button" data-p="${i}" aria-label="pôr mais um">+</button></span></div>`).join('')||'<div style="color:var(--mute);font-size:14px">Nenhum código ainda.</div>';
+}
+$('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+(b.dataset.m??b.dataset.p);const x=st.itens[i];if(!x)return;if(b.dataset.p!=null)x.n++;else{x.n--;if(x.n<=0)st.itens.splice(i,1)}salva();render()};
+let ac=null;const bip=(f=1200)=>{try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(_){}try{navigator.vibrate&&navigator.vibrate(70)}catch(_){}};
+let ultimo='',ultimoT=0;
+function lido(cod){
+  cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
+  if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;
+  const x=st.itens.find(x=>x.cod===cod);if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}else st.itens.unshift({cod,n:1});
+  salva();render(cod);bip();$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
+  $('msg').textContent=`Lido: ${cod}${x?' (mais um)':''}. Pode passar o próximo.`;$('pos').hidden=true;
+}
+function carregaZX(){return new Promise((ok,no)=>{if(window.ZXing)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>no(new Error('não consegui carregar o leitor (sem internet?)'));document.head.append(s)})}
+let rodando=false,stream=null;
+async function abre(){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume()}catch(_){}
+  $('go').disabled=true;$('go').textContent='Abrindo…';
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    const v=$('v');v.srcObject=stream;$('vw').hidden=false;await v.play();$('go').hidden=true;rodando=true;
+    try{const tr=stream.getVideoTracks()[0];const c=tr.getCapabilities?.();if(c&&c.focusMode&&c.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(_){}
+    let det=null;try{if('BarcodeDetector' in window){const f=await BarcodeDetector.getSupportedFormats();if(f.includes('ean_13'))det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']})}}catch(_){}
+    if(det){const passo=async()=>{if(!rodando)return;try{const r=await det.detect(v);if(r[0])lido(r[0].rawValue)}catch(_){}setTimeout(passo,150)};passo();return}
+    await carregaZX();const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);const mf=new ZXing.MultiFormatReader();mf.setHints(h);
+    const cv=document.createElement('canvas');const cx=cv.getContext('2d',{willReadFrequently:true});let vez=0;
+    const passo=()=>{if(!rodando)return;try{if(v.videoWidth){const w=v.videoWidth,hh=v.videoHeight;const sh=Math.round(hh*(vez++%2?.6:.35));cv.width=w;cv.height=sh;cx.drawImage(v,0,(hh-sh)/2,w,sh,0,0,w,sh);const r=mf.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(r)lido(r.getText())}}catch(_){}setTimeout(passo,120)};passo();
+  }catch(err){$('go').disabled=false;$('go').textContent='Tentar de novo';$('msg').innerHTML=`<div class="err">Não consegui abrir a câmera (${(err&&(err.name||err.message))||'erro'}). No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</div>`}
+}
+$('go').onclick=abre;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream){rodando=false;stream.getTracks().forEach(t=>t.stop());stream=null;$('vw').hidden=true;$('go').hidden=false;$('go').disabled=false;$('go').textContent='Abrir câmera'}});
+$('limpa').onclick=()=>{if(!st.itens.length)return;if(!confirm('Apagar os códigos lidos?'))return;st.itens=[];salva();render();$('pos').hidden=true};
+$('envia').onclick=async()=>{
+  if(!st.itens.length){$('msg').textContent='Leia algum código primeiro.';return}
+  const txt='LEITOR1|'+st.modo+'|'+st.itens.map(x=>x.cod+(x.n>1?'x'+x.n:'')).join(',');
+  let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}
+  if(!ok){try{const t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}catch(_){}}
+  if(ok){$('pos').hidden=false;$('msg').textContent='Depois de colar no app, toque em Limpar aqui.'}
+  else{$('msg').innerHTML='Não consegui copiar sozinho. Copie este texto e cole no app:<br><textarea style="width:100%;height:80px" readonly>'+txt+'</textarea>'}
+};
+render();
+</script>
+</body>
+</html>

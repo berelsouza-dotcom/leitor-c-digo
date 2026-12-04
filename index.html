@@ -40,7 +40,7 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 <div id="msg">A câmera fica aberta e lê um código atrás do outro. Cada leitura apita.</div>
 <div id="lista"></div>
 <div class="bar"><button id="limpa" type="button">Limpar</button><button id="envia" type="button" class="big" style="min-height:48px;font-size:16px">Enviar para o app</button></div>
-<div id="pos" hidden class="err" style="background:var(--ok)">Códigos copiados. Abra o app, toque em <b>Ler códigos de barras</b> e depois em <b>Colar do leitor</b>.<div class="row" style="margin-top:8px"><a class="btn" id="abreApp" href="https://claude.ai/artifact/BvDufDptJgFxXjqYznSjKq">Abrir o app</a></div></div>
+<div id="pos" hidden class="err" style="background:var(--ok)">Códigos copiados. No app, toque em <b>Colar do leitor</b> (na tela Início).<div class="row" style="margin-top:8px"><a class="btn" id="abreApp" href="https://claude.ai/artifact/BvDufDptJgFxXjqYznSjKq">Abrir o app</a></div></div>
 <script>
 const $=id=>document.getElementById(id);
 const K='leitor-codigos-v1';
@@ -56,7 +56,7 @@ let ac=null;const bip=(f=1200)=>{try{if(!ac)return;const o=ac.createOscillator()
 let ultimo='',ultimoT=0;
 function lido(cod){
   cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
-  if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;
+  if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;if(st.enviado){st.itens=[];st.enviado=false}
   const x=st.itens.find(x=>x.cod===cod);if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}else st.itens.unshift({cod,n:1});
   salva();render(cod);bip();$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   $('msg').textContent=`Lido: ${cod}${x?' (mais um)':''}. Pode passar o próximo.`;$('pos').hidden=true;
@@ -85,7 +85,7 @@ $('envia').onclick=async()=>{
   const txt='LEITOR1|'+st.modo+'|'+st.itens.map(x=>x.cod+(x.n>1?'x'+x.n:'')).join(',');
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}
   if(!ok){try{const t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}catch(_){}}
-  if(ok){$('pos').hidden=false;$('msg').textContent='Depois de colar no app, toque em Limpar aqui.'}
+  if(ok){st.enviado=true;salva();$('pos').hidden=false;$('msg').textContent='Abrindo o app… lá, toque em Colar do leitor. A próxima leitura aqui começa uma lista nova.';setTimeout(()=>{location.href=$('abreApp').href.split('#')[0]+'#'+encodeURIComponent(txt)},400)}
   else{$('msg').innerHTML='Não consegui copiar sozinho. Copie este texto e cole no app:<br><textarea style="width:100%;height:80px" readonly>'+txt+'</textarea>'}
 };
 render();

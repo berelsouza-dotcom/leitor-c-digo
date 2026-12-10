@@ -9,69 +9,125 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="Leitor">
 <style>
-:root{--paper:#fbfaf6;--ink:#1d2a22;--mute:#5d6b62;--line:#dfe3dc;--green:#2f6b45;--ok:#e3f1e6;--warn:#fbe6dc}
-@media (prefers-color-scheme:dark){:root{--paper:#141a16;--ink:#e8efe9;--mute:#9fb0a5;--line:#2c3a31;--green:#4d9a67;--ok:#1f3527;--warn:#3d2a22}}
-*{box-sizing:border-box}html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
-body{padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 12px);min-height:100dvh;display:flex;flex-direction:column;gap:10px}
+:root{--paper:#fbfaf6;--card:#fff;--ink:#1d2a22;--mute:#5d6b62;--line:#dfe3dc;--green:#2f6b45;--ok:#e3f1e6;--warn:#fff3d6;--bad:#fbe3dc;--okb:#2f6b45;--warnb:#b58500;--badb:#c8553d}
+@media (prefers-color-scheme:dark){:root{--paper:#141a16;--card:#1b231e;--ink:#e8efe9;--mute:#9fb0a5;--line:#2c3a31;--green:#4d9a67;--ok:#1f3527;--warn:#3a3020;--bad:#3d2a22;--okb:#5fb57d;--warnb:#e0b54a;--badb:#e07a62}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.35 -apple-system,system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 92px);min-height:100dvh;display:flex;flex-direction:column;gap:10px}
 h1{font-size:20px;margin:0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.chips label{border:1px solid var(--line);border-radius:999px;padding:8px 14px;display:inline-flex;gap:6px;align-items:center}
-.chips input{accent-color:var(--green)}
-button,.btn{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--ink);background:transparent;color:var(--ink);padding:10px 14px;text-decoration:none;text-align:center}
-.big{background:var(--green);border-color:var(--green);color:#fff;min-height:60px;font-size:18px;width:100%}
-.vwrap{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:42vh}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg label{padding:10px;text-align:center;font-weight:600;font-size:15px}
+.seg input{display:none}.seg label:has(input:checked){background:var(--green);color:#fff}
+button{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 12px}
+.big{background:var(--green);border-color:var(--green);color:#fff;min-height:56px;font-size:18px;width:100%}
+.prog{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}.prog b{color:var(--ink)}
+.pbar{height:6px;border-radius:9px;background:var(--line);overflow:hidden}.pbar span{display:block;height:100%;background:var(--green);transition:width .3s}
+.vwrap{position:relative;border-radius:14px;overflow:hidden;background:#000;height:30vh;min-height:170px}
 video{width:100%;height:100%;object-fit:cover;display:block}
-.mira{position:absolute;left:8%;right:8%;top:35%;height:30%;border:3px solid rgba(255,255,255,.85);border-radius:10px;transition:border-color .1s,background .1s}
+.mira{position:absolute;left:8%;right:8%;top:32%;height:36%;border:3px solid rgba(255,255,255,.85);border-radius:10px;transition:border-color .1s,background .1s}
 .mira.hit{border-color:#5fe08a;background:rgba(95,224,138,.25)}
-#msg{font-size:14px;color:var(--mute);min-height:20px}
-#lista{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
-.it{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
-.it.novo{background:var(--ok)}
-.it b{font-variant-numeric:tabular-nums}
-.it button{padding:6px 10px;font-size:14px}
-.bar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border-radius:14px;padding:14px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line)}
+.card.ok{border-left-color:var(--okb)}.card.warn{border-left-color:var(--warnb)}.card.bad{border-left-color:var(--badb)}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:3px 9px;margin-bottom:6px}
+.ok .pill{background:var(--ok);color:var(--okb)}.warn .pill{background:var(--warn);color:var(--warnb)}.bad .pill{background:var(--bad);color:var(--badb)}
+.card h2{font-size:22px;margin:0 0 2px}.card .sub{color:var(--mute);font-size:14px}.card .preco{font-size:18px;font-weight:700;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chips button{padding:8px 12px;border-radius:99px;font-size:15px}
+.chips button.sug{border-color:var(--green);color:var(--green)}
+h3{font-size:15px;margin:6px 0 0;color:var(--mute);font-weight:600}
+#lista{display:flex;flex-direction:column;gap:6px}
+.it{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}
+.dot{width:10px;height:10px;border-radius:9px;background:var(--line)}.it.ok .dot{background:var(--okb)}.it.warn .dot{background:var(--warnb)}.it.bad .dot{background:var(--badb)}
+.it .nm{min-width:0}.it .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it small{color:var(--mute);font-size:12px}
+.it .pr{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.it button{padding:4px 10px}
+.foot{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);background:var(--paper);border-top:1px solid var(--line)}
+.aviso{font-size:14px;border-radius:10px;padding:10px;background:var(--warn)}
 [hidden]{display:none!important}
-.err{background:var(--warn);border-radius:10px;padding:10px}
 </style>
 </head>
 <body>
-<div class="row" style="justify-content:space-between"><h1>Leitor de códigos</h1><span id="ct" style="color:var(--mute)">0 lidos</span></div>
-<div class="row chips"><label><input type="radio" name="modo" value="mercado" checked> No mercado</label><label><input type="radio" name="modo" value="casa"> Em casa: dar baixa</label></div>
+<div class="row" style="justify-content:space-between"><h1>Leitor</h1><span id="ct" style="color:var(--mute);font-size:14px"></span></div>
+<div class="seg"><label><input type="radio" name="modo" value="mercado" checked> No mercado</label><label><input type="radio" name="modo" value="casa"> Em casa</label></div>
+<div id="progBox"><div class="prog"><span id="progT"></span><span id="progV"></span></div><div class="pbar"><span id="progB" style="width:0"></span></div></div>
+<div id="semCat" class="aviso" hidden>Abra o leitor pelo botão <b>📷 Leitor contínuo</b> do app para ver a lista e os preços aqui.</div>
 <button class="big" id="go" type="button">Abrir câmera</button>
 <div class="vwrap" id="vw" hidden><video id="v" playsinline muted autoplay></video><div class="mira" id="mira"></div></div>
-<div id="auto" style="font-size:14px;border-radius:10px;padding:8px 10px"></div>
-<div id="msg">A câmera fica aberta e lê um código atrás do outro. Cada leitura apita.</div>
+<div id="card" class="card" hidden></div>
+<h3 id="lidosT" hidden>Lidos agora</h3>
 <div id="lista"></div>
-<div class="bar"><button id="limpa" type="button">Limpar</button><button id="envia" type="button" class="big" style="min-height:48px;font-size:16px">Enviar para o app</button></div>
-<div id="pos" hidden class="err" style="background:var(--ok)">Códigos copiados. No app, toque em <b>Colar do leitor</b> (na tela Início).<div class="row" style="margin-top:8px"><a class="btn" id="abreApp" href="https://claude.ai/artifact/BvDufDptJgFxXjqYznSjKq">Abrir o app</a></div></div>
+<div class="foot"><button class="big" id="envia" type="button">Terminar e levar para o app</button></div>
+<a id="abreApp" href="https://claude.ai/artifact/BvDufDptJgFxXjqYznSjKq" hidden>app</a>
 <script>
 const $=id=>document.getElementById(id);
-const K='leitor-codigos-v1';
-let st={modo:'mercado',itens:[]};try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st=s}catch(_){}
-let topico='';try{const h=new URLSearchParams(location.hash.slice(1)).get('t');if(h&&/^cc-[a-z0-9]{8,40}$/.test(h)){topico=h;localStorage.setItem('leitor-topico',h)}else topico=localStorage.getItem('leitor-topico')||''}catch(_){}
-if(!Array.isArray(st.fila))st.fila=[];
-function autoTxt(){const a=$('auto');if(!topico){a.style.background='var(--warn)';a.textContent='Envio automático desligado: abra o leitor uma vez pelo botão "📷 Leitor contínuo" do app.';return}
-  const p=st.fila.length;a.style.background='var(--ok)';a.textContent=p?`Enviando ${p} leitura${p>1?'s':''} para o app…`:'Envio automático ligado: cada leitura já vai para a lista do app.';$('envia').textContent='Voltar para o app'}
-let enviando=false;
-async function flush(){if(!topico||enviando||!st.fila.length)return;enviando=true;
-  try{while(st.fila.length){const f=st.fila[0];const r=await fetch('https://ntfy.sh/'+topico,{method:'POST',body:'LEITOR1|'+f.modo+'|'+f.cod});if(!r.ok)throw 0;st.fila.shift();salva();autoTxt()}}
-  catch(_){setTimeout(flush,3000)}finally{enviando=false;autoTxt()}}
-window.addEventListener('online',flush);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const brl=v=>v>0?v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'';
+const b64d=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
+const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const K='leitor-codigos-v2';
+let st={modo:'mercado',itens:[],assoc:{},nomes:{},cat:null,enviado:false};
+try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st={...st,...s}}catch(_){}
 const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
-document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva()}});
-function render(novo){
-  const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n+(n===1?' lido':' lidos');
-  $('lista').innerHTML=st.itens.map((x,i)=>`<div class="it${x.cod===novo?' novo':''}"><span><b>${x.cod}</b>${x.n>1?' &times; '+x.n:''}</span><span class="row"><button type="button" data-m="${i}" aria-label="tirar um">−</button><button type="button" data-p="${i}" aria-label="pôr mais um">+</button></span></div>`).join('')||'<div style="color:var(--mute);font-size:14px">Nenhum código ainda.</div>';
+let topico='';
+try{const h=new URLSearchParams(location.hash.slice(1));const t=h.get('t');if(t&&/^cc-[a-z0-9]{8,40}$/.test(t)){topico=t;localStorage.setItem('leitor-topico',t)}else topico=localStorage.getItem('leitor-topico')||'';
+  const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){if(st.enviado||!st.cat||st.cat.s!==cat.s){st.itens=[];st.enviado=false}st.cat=cat;salva()}}
+  if(location.hash)history.replaceState(null,'',location.pathname)}catch(_){}
+document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva();render()}});
+
+/* catálogo vindo do app: lista da semana, preços, códigos já conhecidos, despensa */
+const cat=()=>st.cat||{l:[],e:{},d:[]};
+const lista=()=>cat().l.map(([item,un,preco,onde,c])=>({item,un,preco,onde,c:!!c||st.itens.some(x=>x.item&&norm(x.item)===norm(item)&&x.tipo==='lista')}));
+function resolve(x){
+  const item=x.item;const casa=st.modo==='casa';
+  if(!item){x.tipo='novo';x.status='produto novo';return}
+  const L=cat().l.find(l=>norm(l[0])===norm(item));const D=(cat().d||[]).find(d=>norm(d[0])===norm(item));
+  x.preco=(L&&L[2])||(D&&D[1])||0;x.onde=(L&&L[3])||'';
+  if(casa){x.tipo=D?'casa':'fora';x.status=D?'baixa na despensa':'não está na despensa';return}
+  if(L){const outro=st.itens.some(y=>y!==x&&y.tipo==='lista'&&norm(y.item)===norm(item));x.tipo=(L[4]&&!outro)?'ja':'lista';x.status=x.tipo==='ja'?'já estava no carrinho':'✓ deu baixa na lista';return}
+  x.tipo='fora';x.status=D?'fora da lista (tem na despensa)':'fora da lista'}
+const cls=x=>x.tipo==='lista'||x.tipo==='casa'||x.tipo==='ja'?'ok':x.tipo==='novo'?'bad':'warn';
+
+/* nome do produto pelo Open Food Facts (gratuito, sem cadastro) */
+async function nomeOFF(cod){if(st.nomes[cod]!==undefined)return st.nomes[cod];
+  try{const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,product_name_pt,brands,quantity`);const j=await r.json();const p=j&&j.product;
+    const n=p?[p.product_name_pt||p.product_name,p.brands&&p.brands.split(',')[0],p.quantity].filter(Boolean).join(' · '):'';st.nomes[cod]=n;salva();return n}catch(_){return ''}}
+function sugere(nome){const n=' '+norm(nome)+' ';if(!n.trim())return null;
+  const cands=cat().l.map(l=>l[0]).concat((cat().d||[]).map(d=>d[0]));let best=null,bs=0;
+  for(const c of cands){const w=norm(c).split(' ').filter(w=>w.length>2&&!['com','sem','para','tipo'].includes(w));if(!w.length)continue;const hit=w.filter(x=>n.includes(' '+x)).length;const sc=hit/w.length;if(sc>bs||(sc===bs&&best&&c.length>best.length)){bs=sc;best=c}}
+  return bs>=.99?best:null}
+
+function render(){
+  const L=lista();const tem=L.length>0;const noC=L.filter(x=>x.c).length;const total=st.itens.reduce((t,x)=>t+(x.preco||0)*x.n,0);
+  $('semCat').hidden=!!st.cat;$('progBox').hidden=!(tem&&st.modo==='mercado');
+  $('progT').innerHTML=`<b>${noC} de ${L.length}</b> da lista no carrinho`;$('progV').innerHTML=total?`≈ <b>${brl(total)}</b>`:'';$('progB').style.width=(tem?Math.round(noC/L.length*100):0)+'%';
+  const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n?n+(n===1?' lido':' lidos'):'';
+  $('lidosT').hidden=!st.itens.length;
+  $('lista').innerHTML=st.itens.map((x,i)=>`<div class="it ${cls(x)}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nome||'Código '+x.cod)}${x.n>1?' ×'+x.n:''}</b><small>${esc(x.status)}${x.nome&&x.item?' · '+esc(x.nome):''}</small></span><span class="pr">${x.preco?brl(x.preco*x.n):''}</span><button type="button" data-m="${i}" aria-label="desfazer uma leitura">−</button></div>`).join('');
+  $('envia').textContent=n?`Terminar e levar para o app (${n})`:'Voltar para o app';
 }
-$('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+(b.dataset.m??b.dataset.p);const x=st.itens[i];if(!x)return;if(b.dataset.p!=null)x.n++;else{x.n--;if(x.n<=0)st.itens.splice(i,1)}salva();render()};
+function mostra(x){const c=$('card');c.hidden=false;c.className='card '+cls(x);
+  const L=lista().filter(l=>!l.c||norm(l.item)===norm(x.item||''));const D=(cat().d||[]).map(d=>d[0]);
+  const ops=[...new Set((st.modo==='casa'?D:L.map(l=>l.item).concat(D)))].slice(0,30);const sug=x.sug;
+  c.innerHTML=`<span class="pill">${esc(x.tipo==='novo'?'Produto novo':x.status)}</span><h2>${esc(x.item||x.nome||'Código '+x.cod)}</h2><div class="sub">${esc(x.item?x.nome||'':x.nome?'Código '+x.cod:'Buscando o nome do produto…')}</div>${x.preco?`<div class="preco">${brl(x.preco)}${x.onde?` <span class="sub">no ${esc(x.onde)}</span>`:''}</div>`:''}
+  ${x.tipo==='novo'?`<div class="sub" style="margin-top:8px">Qual item ${st.modo==='casa'?'da despensa':'da sua lista'} é este? O app aprende e reconhece da próxima vez.</div><div class="chips">${sug?`<button type="button" class="sug" data-as="${esc(sug)}">✓ ${esc(sug)}</button>`:''}${ops.filter(o=>o!==sug).map(o=>`<button type="button" data-as="${esc(o)}">${esc(o)}</button>`).join('')}<button type="button" data-as="">Não está na lista</button></div>`:x.auto?`<div class="chips"><button type="button" data-troca="1">Não é isso? Trocar</button></div>`:''}`;}
+$('card').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=st.itens[0];if(!x)return;
+  if(b.dataset.troca){x.item='';x.auto=false;resolve(x);salva();render();mostra(x);return}
+  if(b.dataset.as!==undefined){const it=b.dataset.as;if(it){x.item=it;st.assoc[x.cod]=it}else{x.item='';x.tipo='fora';x.status='fora da lista';x.sem=true}if(it)resolve(x);salva();render();mostra(x);envia1(x)}};
+$('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.m;const x=st.itens[i];if(!x)return;x.n--;if(x.n<=0)st.itens.splice(i,1);salva();render();if(i===0)$('card').hidden=true};
+
 let ac=null;const bip=(f=1200)=>{try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(_){}try{navigator.vibrate&&navigator.vibrate(70)}catch(_){}};
+async function envia1(x){if(!topico)return;try{await fetch('https://ntfy.sh/'+topico,{method:'POST',body:'LEITOR2|'+b64e({m:st.modo,r:[[x.cod,1,x.item||'',x.nome||'',x.sem?1:0]]})})}catch(_){}}
 let ultimo='',ultimoT=0;
-function lido(cod){
+async function lido(cod){
   cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
   if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;if(st.enviado){st.itens=[];st.enviado=false}
-  const x=st.itens.find(x=>x.cod===cod);if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}else st.itens.unshift({cod,n:1});
-  if(topico){st.fila.push({cod,modo:st.modo});setTimeout(flush,0)}salva();render(cod);bip();autoTxt();$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
-  $('msg').textContent=`Lido: ${cod}${x?' (mais um)':''}. Pode passar o próximo.`;$('pos').hidden=true;
+  let x=st.itens.find(x=>x.cod===cod);
+  if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}
+  else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.itens.unshift(x)}
+  resolve(x);salva();render();mostra(x);bip(x.tipo==='novo'?700:x.tipo==='fora'?950:1250);
+  $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
+  if(x.tipo!=='novo'&&x.n===1)envia1(x);
+  if(!x.nome){const n=await nomeOFF(cod);x.nome=n;if(x.tipo==='novo'){const s=sugere(n);if(s&&st.modo==='mercado'){x.sug=s}}salva();render();if(st.itens[0]===x)mostra(x)}
 }
 function carregaZX(){return new Promise((ok,no)=>{if(window.ZXing)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>no(new Error('não consegui carregar o leitor (sem internet?)'));document.head.append(s)})}
 let rodando=false,stream=null;
@@ -87,21 +143,21 @@ async function abre(){
     await carregaZX();const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);const mf=new ZXing.MultiFormatReader();mf.setHints(h);
     const cv=document.createElement('canvas');const cx=cv.getContext('2d',{willReadFrequently:true});let vez=0;
     const passo=()=>{if(!rodando)return;try{if(v.videoWidth){const w=v.videoWidth,hh=v.videoHeight;const sh=Math.round(hh*(vez++%2?.6:.35));cv.width=w;cv.height=sh;cx.drawImage(v,0,(hh-sh)/2,w,sh,0,0,w,sh);const r=mf.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(r)lido(r.getText())}}catch(_){}setTimeout(passo,120)};passo();
-  }catch(err){$('go').disabled=false;$('go').textContent='Tentar de novo';$('msg').innerHTML=`<div class="err">Não consegui abrir a câmera (${(err&&(err.name||err.message))||'erro'}). No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</div>`}
+  }catch(err){$('go').disabled=false;$('go').textContent='Tentar de novo';const c=$('card');c.hidden=false;c.className='card bad';c.innerHTML=`<span class="pill">Câmera</span><div>Não consegui abrir a câmera (${esc((err&&(err.name||err.message))||'erro')}). No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</div>`}
 }
 $('go').onclick=abre;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream){rodando=false;stream.getTracks().forEach(t=>t.stop());stream=null;$('vw').hidden=true;$('go').hidden=false;$('go').disabled=false;$('go').textContent='Abrir câmera'}});
-$('limpa').onclick=()=>{if(!st.itens.length)return;if(!confirm('Apagar os códigos lidos?'))return;st.itens=[];salva();render();$('pos').hidden=true};
 $('envia').onclick=async()=>{
-  if(!st.itens.length){$('msg').textContent='Leia algum código primeiro.';return}
-  const txt='LEITOR1|'+st.modo+'|'+st.itens.map(x=>x.cod+(x.n>1?'x'+x.n:'')).join(',');
+  const app=$('abreApp').href;
+  if(!st.itens.length){location.href=app;return}
+  const txt='LEITOR2|'+b64e({m:st.modo,r:st.itens.map(x=>[x.cod,x.n,x.item||'',x.nome||'',x.sem?1:0])});
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}
   if(!ok){try{const t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}catch(_){}}
-  if(ok){st.enviado=true;salva();$('pos').hidden=false;$('msg').textContent='Abrindo o app… lá, toque em Colar do leitor. A próxima leitura aqui começa uma lista nova.';setTimeout(()=>{location.href=$('abreApp').href.split('#')[0]+'#'+encodeURIComponent(txt)},400)}
-  else if(topico){location.href=$('abreApp').href.split('#')[0]}
-  else{$('msg').innerHTML='Não consegui copiar sozinho. Copie este texto e cole no app:<br><textarea style="width:100%;height:80px" readonly>'+txt+'</textarea>'}
+  st.enviado=true;salva();
+  if(ok){$('envia').textContent='Abrindo o app…';setTimeout(()=>{location.href=app},300)}
+  else{const c=$('card');c.hidden=false;c.className='card warn';c.innerHTML='<span class="pill">Copie e cole no app</span><textarea style="width:100%;height:80px" readonly>'+esc(txt)+'</textarea>'}
 };
-render();autoTxt();flush();
+render();
 </script>
 </body>
 </html>

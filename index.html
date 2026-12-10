@@ -154,7 +154,7 @@ $('envia').onclick=async()=>{
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}
   if(!ok){try{const t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}catch(_){}}
   st.enviado=true;salva();
-  if(ok){$('envia').textContent='Abrindo o app…';setTimeout(()=>{location.href=app},300)}
+  if(ok){const c=$('card');c.hidden=false;c.className='card ok';c.innerHTML='<span class="pill">Pronto</span><h2>Leituras guardadas</h2><div>No app, toque em <b>Ver minhas leituras</b>, no cartão verde do topo da tela Início.</div>';$('envia').textContent='Abrindo o app…';setTimeout(()=>{location.href=app},1500)}
   else{const c=$('card');c.hidden=false;c.className='card warn';c.innerHTML='<span class="pill">Copie e cole no app</span><textarea style="width:100%;height:80px" readonly>'+esc(txt)+'</textarea>'}
 };
 render();

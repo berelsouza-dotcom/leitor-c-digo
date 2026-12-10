@@ -39,6 +39,7 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 <div class="row chips"><label><input type="radio" name="modo" value="mercado" checked> No mercado</label><label><input type="radio" name="modo" value="casa"> Em casa: dar baixa</label></div>
 <button class="big" id="go" type="button">Abrir câmera</button>
 <div class="vwrap" id="vw" hidden><video id="v" playsinline muted autoplay></video><div class="mira" id="mira"></div></div>
+<div id="auto" style="font-size:14px;border-radius:10px;padding:8px 10px"></div>
 <div id="msg">A câmera fica aberta e lê um código atrás do outro. Cada leitura apita.</div>
 <div id="lista"></div>
 <div class="bar"><button id="limpa" type="button">Limpar</button><button id="envia" type="button" class="big" style="min-height:48px;font-size:16px">Enviar para o app</button></div>
@@ -47,6 +48,15 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 const $=id=>document.getElementById(id);
 const K='leitor-codigos-v1';
 let st={modo:'mercado',itens:[]};try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st=s}catch(_){}
+let topico='';try{const h=new URLSearchParams(location.hash.slice(1)).get('t');if(h&&/^cc-[a-z0-9]{8,40}$/.test(h)){topico=h;localStorage.setItem('leitor-topico',h)}else topico=localStorage.getItem('leitor-topico')||''}catch(_){}
+if(!Array.isArray(st.fila))st.fila=[];
+function autoTxt(){const a=$('auto');if(!topico){a.style.background='var(--warn)';a.textContent='Envio automático desligado: abra o leitor uma vez pelo botão "📷 Leitor contínuo" do app.';return}
+  const p=st.fila.length;a.style.background='var(--ok)';a.textContent=p?`Enviando ${p} leitura${p>1?'s':''} para o app…`:'Envio automático ligado: cada leitura já vai para a lista do app.';$('envia').textContent='Voltar para o app'}
+let enviando=false;
+async function flush(){if(!topico||enviando||!st.fila.length)return;enviando=true;
+  try{while(st.fila.length){const f=st.fila[0];const r=await fetch('https://ntfy.sh/'+topico,{method:'POST',body:'LEITOR1|'+f.modo+'|'+f.cod});if(!r.ok)throw 0;st.fila.shift();salva();autoTxt()}}
+  catch(_){setTimeout(flush,3000)}finally{enviando=false;autoTxt()}}
+window.addEventListener('online',flush);
 const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
 document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva()}});
 function render(novo){
@@ -60,7 +70,7 @@ function lido(cod){
   cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
   if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;if(st.enviado){st.itens=[];st.enviado=false}
   const x=st.itens.find(x=>x.cod===cod);if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}else st.itens.unshift({cod,n:1});
-  salva();render(cod);bip();$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
+  if(topico){st.fila.push({cod,modo:st.modo});setTimeout(flush,0)}salva();render(cod);bip();autoTxt();$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   $('msg').textContent=`Lido: ${cod}${x?' (mais um)':''}. Pode passar o próximo.`;$('pos').hidden=true;
 }
 function carregaZX(){return new Promise((ok,no)=>{if(window.ZXing)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>no(new Error('não consegui carregar o leitor (sem internet?)'));document.head.append(s)})}
@@ -88,9 +98,10 @@ $('envia').onclick=async()=>{
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}
   if(!ok){try{const t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}catch(_){}}
   if(ok){st.enviado=true;salva();$('pos').hidden=false;$('msg').textContent='Abrindo o app… lá, toque em Colar do leitor. A próxima leitura aqui começa uma lista nova.';setTimeout(()=>{location.href=$('abreApp').href.split('#')[0]+'#'+encodeURIComponent(txt)},400)}
+  else if(topico){location.href=$('abreApp').href.split('#')[0]}
   else{$('msg').innerHTML='Não consegui copiar sozinho. Copie este texto e cole no app:<br><textarea style="width:100%;height:80px" readonly>'+txt+'</textarea>'}
 };
-render();
+render();autoTxt();flush();
 </script>
 </body>
 </html>

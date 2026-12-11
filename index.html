@@ -71,7 +71,7 @@ const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
 let topico='';
 try{const h=new URLSearchParams(location.hash.slice(1));const t=h.get('t');if(t&&/^cc-[a-z0-9]{8,40}$/.test(t)){topico=t;localStorage.setItem('leitor-topico',t)}else topico=localStorage.getItem('leitor-topico')||'';
   const w=h.get('w');if(w&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(w))localStorage.setItem('leitor-planilha',w);
-  const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){if(st.enviado||!st.cat||st.cat.s!==cat.s){st.itens=[];st.enviado=false}st.cat=cat;salva()}}
+  const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){st.itens=[];st.enviado=false;st.cat=cat;salva()}}
   if(location.hash)history.replaceState(null,'',location.pathname)}catch(_){}
 document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva();render()}});
 
@@ -134,7 +134,7 @@ async function lido(cod){
   else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.itens.unshift(x)}
   resolve(x);salva();render();mostra(x);bip(x.tipo==='novo'?700:x.tipo==='fora'?950:1250);
   $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
-  if(x.tipo!=='novo'&&x.n===1)envia1(x);
+  if(x.tipo!=='novo')envia1(x);
   if(!x.nome||x.tipo==='novo'){const n=x.nome||await nomeOFF(cod);x.nome=n;
     if(x.tipo==='novo'&&n){const sg=sugere(n);x.item=sg||n.split(' · ')[0].toLowerCase().trim().slice(0,50);x.auto=true;st.assoc[cod]=x.item;resolve(x);envia1(x)}
     salva();render();if(st.itens[0]===x)mostra(x)}

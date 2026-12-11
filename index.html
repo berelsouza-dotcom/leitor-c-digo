@@ -127,7 +127,9 @@ async function lido(cod){
   resolve(x);salva();render();mostra(x);bip(x.tipo==='novo'?700:x.tipo==='fora'?950:1250);
   $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   if(x.tipo!=='novo'&&x.n===1)envia1(x);
-  if(!x.nome){const n=await nomeOFF(cod);x.nome=n;if(x.tipo==='novo'){const s=sugere(n);if(s&&st.modo==='mercado'){x.sug=s}}salva();render();if(st.itens[0]===x)mostra(x)}
+  if(!x.nome||x.tipo==='novo'){const n=x.nome||await nomeOFF(cod);x.nome=n;
+    if(x.tipo==='novo'&&n){const sg=sugere(n);x.item=sg||n.split(' · ')[0].toLowerCase().trim().slice(0,50);x.auto=true;st.assoc[cod]=x.item;resolve(x);envia1(x)}
+    salva();render();if(st.itens[0]===x)mostra(x)}
 }
 function carregaZX(){return new Promise((ok,no)=>{if(window.ZXing)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>no(new Error('não consegui carregar o leitor (sem internet?)'));document.head.append(s)})}
 let rodando=false,stream=null;

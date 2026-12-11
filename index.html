@@ -70,6 +70,7 @@ try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st=
 const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
 let topico='';
 try{const h=new URLSearchParams(location.hash.slice(1));const t=h.get('t');if(t&&/^cc-[a-z0-9]{8,40}$/.test(t)){topico=t;localStorage.setItem('leitor-topico',t)}else topico=localStorage.getItem('leitor-topico')||'';
+  const w=h.get('w');if(w&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(w))localStorage.setItem('leitor-planilha',w);
   const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){if(st.enviado||!st.cat||st.cat.s!==cat.s){st.itens=[];st.enviado=false}st.cat=cat;salva()}}
   if(location.hash)history.replaceState(null,'',location.pathname)}catch(_){}
 document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva();render()}});
@@ -103,7 +104,7 @@ function render(){
   const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n?n+(n===1?' lido':' lidos'):'';
   $('lidosT').hidden=!st.itens.length;
   $('lista').innerHTML=st.itens.map((x,i)=>`<div class="it ${cls(x)}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nome||'Código '+x.cod)}${x.n>1?' ×'+x.n:''}</b><small>${esc(x.status)}${x.nome&&x.item?' · '+esc(x.nome):''}</small></span><span class="pr">${x.preco?brl(x.preco*x.n):''}</span><button type="button" data-m="${i}" aria-label="desfazer uma leitura">−</button></div>`).join('');
-  $('envia').textContent=n?`Terminar e levar para o app (${n})`:'Voltar para o app';
+  const auto=!!(topico&&planilha());$('envia').textContent=auto?'Voltar para o app':n?`Terminar e levar para o app (${n})`:'Voltar para o app';$('ct').textContent=(n?n+(n===1?' lido':' lidos'):'')+(auto?(st.fila.length?' · enviando…':' · ✓ indo direto para o app'):'');
 }
 function mostra(x){const c=$('card');c.hidden=false;c.className='card '+cls(x);
   const L=lista().filter(l=>!l.c||norm(l.item)===norm(x.item||''));const D=(cat().d||[]).map(d=>d[0]);
@@ -116,7 +117,14 @@ $('card').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=st
 $('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.m;const x=st.itens[i];if(!x)return;x.n--;if(x.n<=0)st.itens.splice(i,1);salva();render();if(i===0)$('card').hidden=true};
 
 let ac=null;const bip=(f=1200)=>{try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(_){}try{navigator.vibrate&&navigator.vibrate(70)}catch(_){}};
-async function envia1(x){if(!topico)return;try{await fetch('https://ntfy.sh/'+topico,{method:'POST',body:'LEITOR2|'+b64e({m:st.modo,r:[[x.cod,1,x.item||'',x.nome||'',x.sem?1:0]]})})}catch(_){}}
+const planilha=()=>{try{return localStorage.getItem('leitor-planilha')||''}catch(_){return ''}};
+if(!Array.isArray(st.fila))st.fila=[];
+async function envia1(x){if(!topico||!planilha())return;st.fila.push('LEITOR2|'+b64e({m:st.modo,r:[[x.cod,1,x.item||'',x.nome||'',x.sem?1:0]]}));salva();flush()}
+let enviando=false;
+async function flush(){if(enviando||!st.fila.length||!planilha())return;enviando=true;
+  try{while(st.fila.length){await fetch(planilha(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:topico,p:st.fila[0]})});st.fila.shift();salva()}}
+  catch(_){setTimeout(flush,4000)}finally{enviando=false;render()}}
+window.addEventListener('online',flush);
 let ultimo='',ultimoT=0;
 async function lido(cod){
   cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
@@ -151,7 +159,7 @@ $('go').onclick=abre;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream){rodando=false;stream.getTracks().forEach(t=>t.stop());stream=null;$('vw').hidden=true;$('go').hidden=false;$('go').disabled=false;$('go').textContent='Abrir câmera'}});
 $('envia').onclick=async()=>{
   const app=$('abreApp').href;
-  if(!st.itens.length){location.href=app;return}
+  if(!st.itens.length||(topico&&planilha()&&!st.fila.length)){st.enviado=true;salva();location.href=app;return}
   const txt='LEITOR2|'+b64e({m:st.modo,r:st.itens.map(x=>[x.cod,x.n,x.item||'',x.nome||'',x.sem?1:0])});
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}
   if(!ok){try{const t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}catch(_){}}
@@ -159,7 +167,7 @@ $('envia').onclick=async()=>{
   if(ok){const c=$('card');c.hidden=false;c.className='card ok';c.innerHTML='<span class="pill">Pronto</span><h2>Leituras guardadas</h2><div>No app, toque em <b>Ver minhas leituras</b>, no cartão verde do topo da tela Início.</div>';$('envia').textContent='Abrindo o app…';setTimeout(()=>{location.href=app},1500)}
   else{const c=$('card');c.hidden=false;c.className='card warn';c.innerHTML='<span class="pill">Copie e cole no app</span><textarea style="width:100%;height:80px" readonly>'+esc(txt)+'</textarea>'}
 };
-render();
+render();flush();
 </script>
 </body>
 </html>

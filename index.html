@@ -176,19 +176,22 @@ const pqCache=()=>{try{return JSON.parse(localStorage.getItem(PQK))||{}}catch(_)
 function termos(x){const ts=[];const off=String(x.nome||'').split(' · ');const nm=(off[0]||'').replace(/\s+/g,' ').trim();const marca=off.length>2?off[1]:off.length===2&&!/\d/.test(off[1])?off[1]:'';const tam=off.find(p=>/\d\s*(kg|g|ml|l|un)\b/i.test(p))||'';
   const w=nm.split(' ').filter(Boolean);
   if(nm)ts.push([w.slice(0,4).join(' '),marca,tam].filter(Boolean).join(' '));
-  if(nm)ts.push([w.slice(0,2).join(' '),tam].filter(Boolean).join(' '));
+  if(nm&&marca)ts.push([marca,w.filter(p=>p.length>=4).slice(0,2).join(' '),tam].filter(Boolean).join(' '));
   if(x.item)ts.push(x.item);
   return [...new Set(ts.map(t=>t.replace(/\s+/g,' ').trim().slice(0,80)).filter(t=>t.length>2))].slice(0,3)}
-async function pergunta(q,forca){const c=pqCache();const k=norm(q);if(!forca&&c[k]&&Date.now()-c[k].t<30*60*1000)return c[k].r;
+async function pergunta(q,forca,cod){const c=pqCache();const k=norm(q)+(cod?'#'+cod:'');if(!forca&&c[k]&&Date.now()-c[k].t<30*60*1000)return c[k].r;
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),45000);
-  try{const r=await fetch(urlPrecos()+'?q='+encodeURIComponent(q)+'&f=json',{signal:ctl.signal});const j=await r.json();if(!j||!Array.isArray(j.redes))throw new Error('resposta estranha');
+  try{const r=await fetch(urlPrecos()+'?q='+encodeURIComponent(q)+(cod?'&cod='+cod:'')+'&f=json',{signal:ctl.signal});const j=await r.json();if(!j||!Array.isArray(j.redes))throw new Error('resposta estranha');
     const c2=pqCache();c2[k]={t:Date.now(),r:j};const ks=Object.keys(c2).sort((a,b)=>c2[b].t-c2[a].t);ks.slice(40).forEach(k=>delete c2[k]);try{localStorage.setItem(PQK,JSON.stringify(c2))}catch(_){}return j}
   finally{clearTimeout(to)}}
 async function buscaPreco(x,forca,termoDigitado){
   const ts=termoDigitado?[termoDigitado]:termos(x);if(!ts.length){x.pqEst='sem';salva();render();if(cardX===x)mostraPreco(x);return}
   x.pqEst='busca';x.pqTermo=ts[0];render();if(cardX===x)mostraPreco(x);
   let achou=false,erro='';
-  await Promise.all(ts.map(async(q,i)=>{try{const j=await pergunta(q,forca);if(!j.redes.length)return;
+  const marca=norm((String(x.nome||'').split(' · ').length>2?String(x.nome).split(' · ')[1]:'')||'').split(' ')[0]||'';
+  await Promise.all(ts.map(async(q,i)=>{try{const j=await pergunta(q,forca,!termoDigitado&&i===0&&/^\d{8,14}$/.test(x.cod||'')?x.cod:'');
+      if(marca.length>=3&&!termoDigitado)j.redes=j.redes.filter(d=>d.exato||(d.prods||[]).some(p=>norm(p.nome).includes(marca)));
+      if(!j.redes.length)return;
       if(!x.pqRes||i<(x.pqPri??9)){x.pqRes=j;x.pqPri=i;x.pqTermo=q;x.pqEst='ok';achou=true;salva();render();if(cardX===x)mostraPreco(x);if(i===0||!x.bipou){x.bipou=true;bip(1500)}}}
     catch(e){erro=e&&e.name==='AbortError'?'demorou demais':(e&&e.message)||'sem internet?'}}));
   if(!achou&&!x.pqRes){x.pqEst=erro?'erro':'nada';x.pqErro=erro;x.pqTermo=ts[0]}

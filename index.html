@@ -15,8 +15,12 @@
 body{padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 92px);min-height:100dvh;display:flex;flex-direction:column;gap:10px}
 h1{font-size:20px;margin:0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.seg label{padding:10px;text-align:center;font-weight:600;font-size:15px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg label{padding:9px 4px;text-align:center;font-weight:600;font-size:14px;line-height:1.2}.seg label small{display:block;font-weight:500;font-size:11px;opacity:.8}
+.dica{font-size:13px;color:var(--mute);margin:-4px 2px 0}
+.pq{display:flex;flex-direction:column;gap:6px;margin-top:10px}.pq .r{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.pq .r.b{border-color:var(--okb);background:var(--ok)}.pq .r a{color:inherit;font-weight:700;text-decoration:none}.pq .r small{grid-column:1/3;color:var(--mute);font-size:12px}.pq .r .v{font-weight:700;font-variant-numeric:tabular-nums}
+.busca{display:flex;gap:6px;margin-top:10px}.busca input{flex:1;min-width:0;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+@keyframes gira{to{transform:rotate(360deg)}}.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:gira .8s linear infinite;vertical-align:-2px;margin-right:6px}
 .seg input{display:none}.seg label:has(input:checked){background:var(--green);color:#fff}
 button{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 12px}
 .big{background:var(--green);border-color:var(--green);color:#fff;min-height:56px;font-size:18px;width:100%}
@@ -47,7 +51,8 @@ h3{font-size:15px;margin:6px 0 0;color:var(--mute);font-weight:600}
 </head>
 <body>
 <div class="row" style="justify-content:space-between"><h1>Leitor</h1><span id="ct" style="color:var(--mute);font-size:14px"></span></div>
-<div class="seg"><label><input type="radio" name="modo" value="mercado" checked> No mercado</label><label><input type="radio" name="modo" value="casa"> Em casa</label></div>
+<div class="seg"><label><input type="radio" name="modo" value="preco"> 🔎 Ver preço<small>não muda nada</small></label><label><input type="radio" name="modo" value="mercado" checked> 🛒 Lista<small>marca comprado</small></label><label><input type="radio" name="modo" value="casa"> 🏠 Despensa<small>tira de casa</small></label></div>
+<p class="dica" id="dica"></p>
 <div id="progBox"><div class="prog"><span id="progT"></span><span id="progV"></span></div><div class="pbar"><span id="progB" style="width:0"></span></div></div>
 <div id="semCat" class="aviso" hidden>Abra o leitor pelo botão <b>📷 Leitor contínuo</b> do app para ver a lista e os preços aqui.</div>
 <button class="big" id="go" type="button">Abrir câmera</button>
@@ -65,28 +70,36 @@ const brl=v=>v>0?v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'';
 const b64d=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
 const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const K='leitor-codigos-v2';
-let st={modo:'mercado',itens:[],assoc:{},nomes:{},cat:null,enviado:false};
+let st={modo:'mercado',itens:[],pq:[],assoc:{},nomes:{},cat:null,enviado:false};
 try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st={...st,...s}}catch(_){}
+if(!Array.isArray(st.pq))st.pq=[];
+const MODOS=['preco','mercado','casa'];
+const PRECOS_PADRAO='https://script.google.com/macros/s/AKfycbztDggKrJ6pgZnTBNVj6m648OswXj60vwsOD3CExjVOWvIXbhCdWO3b__xY8cGp4ErK/exec';
+const urlPrecos=()=>{try{return localStorage.getItem('leitor-precos')||PRECOS_PADRAO}catch(_){return PRECOS_PADRAO}};
 const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
 let topico='';
 try{const h=new URLSearchParams(location.hash.slice(1));const t=h.get('t');if(t&&/^cc-[a-z0-9]{8,40}$/.test(t)){topico=t;localStorage.setItem('leitor-topico',t)}else topico=localStorage.getItem('leitor-topico')||'';
   const w=h.get('w');if(w&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(w))localStorage.setItem('leitor-planilha',w);
-  const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){st.itens=[];st.enviado=false;st.cat=cat;salva()}}
+  const m=h.get('m');if(MODOS.includes(m))st.modo=m;
+  const p=h.get('p');if(p&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(p))localStorage.setItem('leitor-precos',p);
+  const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){st.itens=[];st.pq=[];st.enviado=false;st.cat=cat}}
+  salva();
   if(location.hash)history.replaceState(null,'',location.pathname)}catch(_){}
-document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;salva();render()}});
+document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;$('card').hidden=true;salva();render()}});
 
 /* catálogo vindo do app: lista da semana, preços, códigos já conhecidos, despensa */
 const cat=()=>st.cat||{l:[],e:{},d:[]};
 const lista=()=>cat().l.map(([item,un,preco,onde,c])=>({item,un,preco,onde,c:!!c||st.itens.some(x=>x.item&&norm(x.item)===norm(item)&&x.tipo==='lista')}));
 function resolve(x){
   const item=x.item;const casa=st.modo==='casa';
+  if(st.modo==='preco'){const L=item&&cat().l.find(l=>norm(l[0])===norm(item));x.tipo='preco';x.preco=(L&&L[2])||0;x.onde=(L&&L[3])||'';x.status=L?(L[4]?'na lista · já no carrinho':'na sua lista'):'consulta de preço';return}
   if(!item){x.tipo='novo';x.status='produto novo';return}
   const L=cat().l.find(l=>norm(l[0])===norm(item));const D=(cat().d||[]).find(d=>norm(d[0])===norm(item));
   x.preco=(L&&L[2])||(D&&D[1])||0;x.onde=(L&&L[3])||'';
   if(casa){x.tipo=D?'casa':'fora';x.status=D?'baixa na despensa':'não está na despensa';return}
   if(L){const outro=st.itens.some(y=>y!==x&&y.tipo==='lista'&&norm(y.item)===norm(item));x.tipo=(L[4]&&!outro)?'ja':'lista';x.status=x.tipo==='ja'?'já estava no carrinho':'✓ deu baixa na lista';return}
   x.tipo='fora';x.status=D?'fora da lista (tem na despensa)':'fora da lista'}
-const cls=x=>x.tipo==='lista'||x.tipo==='casa'||x.tipo==='ja'?'ok':x.tipo==='novo'?'bad':'warn';
+const cls=x=>x.tipo==='preco'?(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'?'warn':''):x.tipo==='lista'||x.tipo==='casa'||x.tipo==='ja'?'ok':x.tipo==='novo'?'bad':'warn';
 
 /* nome do produto pelo Open Food Facts (gratuito, sem cadastro) */
 async function nomeOFF(cod){if(st.nomes[cod]!==undefined)return st.nomes[cod];
@@ -101,20 +114,24 @@ function render(){
   const L=lista();const tem=L.length>0;const noC=L.filter(x=>x.c).length;const total=st.itens.reduce((t,x)=>t+(x.preco||0)*x.n,0);
   $('semCat').hidden=!!st.cat;$('progBox').hidden=!(tem&&st.modo==='mercado');
   $('progT').innerHTML=`<b>${noC} de ${L.length}</b> da lista no carrinho`;$('progV').innerHTML=total?`≈ <b>${brl(total)}</b>`:'';$('progB').style.width=(tem?Math.round(noC/L.length*100):0)+'%';
+  $('dica').textContent=st.modo==='preco'?'Passe o código e veja o preço nos mercados. Não marca nada na lista nem na despensa.':st.modo==='casa'?'Cada leitura tira 1 embalagem da despensa. O que acabar vai para a lista.':'Cada leitura marca o item como comprado na lista.';
+  if(st.modo==='preco'){$('lidosT').hidden=!st.pq.length;$('lidosT').textContent='Consultados agora';$('ct').textContent=st.pq.length?st.pq.length+(st.pq.length===1?' consultado':' consultados'):'';$('envia').textContent='Voltar para o app';
+    $('lista').innerHTML=st.pq.map((x,i)=>{const b=x.pqRes&&x.pqRes.redes[0];return `<div class="it ${cls(x)}" data-ver="${i}"><span class="dot"></span><span class="nm"><b>${esc(x.item||(x.nome||'').split(' · ')[0]||'Código '+x.cod)}</b><small>${b?'mais barato: '+esc(b.m):x.pqEst==='busca'?'buscando…':x.pqEst==='nada'?'sem preço nos sites':esc(x.status)}</small></span><span class="pr">${b?esc(pu(b.prods[0])):''}</span><button type="button" data-m="${i}" aria-label="tirar da lista">−</button></div>`}).join('');return}
+  $('lidosT').textContent='Lidos agora';
   const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n?n+(n===1?' lido':' lidos'):'';
   $('lidosT').hidden=!st.itens.length;
   $('lista').innerHTML=st.itens.map((x,i)=>`<div class="it ${cls(x)}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nome||'Código '+x.cod)}${x.n>1?' ×'+x.n:''}</b><small>${esc(x.status)}${x.nome&&x.item?' · '+esc(x.nome):''}</small></span><span class="pr">${x.preco?brl(x.preco*x.n):''}</span><button type="button" data-m="${i}" aria-label="desfazer uma leitura">−</button></div>`).join('');
   const auto=!!(topico&&planilha());$('envia').textContent=auto?'Voltar para o app':n?`Terminar e levar para o app (${n})`:'Voltar para o app';$('ct').textContent=(n?n+(n===1?' lido':' lidos'):'')+(auto?(st.fila.length?' · enviando…':' · ✓ indo direto para o app'):'');
 }
-function mostra(x){const c=$('card');c.hidden=false;c.className='card '+cls(x);
+function mostra(x){if(x.tipo==='preco')return mostraPreco(x);const c=$('card');c.hidden=false;c.className='card '+cls(x);
   const L=lista().filter(l=>!l.c||norm(l.item)===norm(x.item||''));const D=(cat().d||[]).map(d=>d[0]);
   const ops=[...new Set((st.modo==='casa'?D:L.map(l=>l.item).concat(D)))].slice(0,30);const sug=x.sug;
   c.innerHTML=`<span class="pill">${esc(x.tipo==='novo'?'Produto novo':x.status)}</span><h2>${esc(x.item||x.nome||'Código '+x.cod)}</h2><div class="sub">${esc(x.item?x.nome||'':x.nome?'Código '+x.cod:'Buscando o nome do produto…')}</div>${x.preco?`<div class="preco">${brl(x.preco)}${x.onde?` <span class="sub">no ${esc(x.onde)}</span>`:''}</div>`:''}
   ${x.tipo==='novo'?`<div class="sub" style="margin-top:8px">Qual item ${st.modo==='casa'?'da despensa':'da sua lista'} é este? O app aprende e reconhece da próxima vez.</div><div class="chips">${sug?`<button type="button" class="sug" data-as="${esc(sug)}">✓ ${esc(sug)}</button>`:''}${ops.filter(o=>o!==sug).map(o=>`<button type="button" data-as="${esc(o)}">${esc(o)}</button>`).join('')}<button type="button" data-as="">Não está na lista</button></div>`:x.auto?`<div class="chips"><button type="button" data-troca="1">Não é isso? Trocar</button></div>`:''}`;}
-$('card').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=st.itens[0];if(!x)return;
+$('card').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(st.modo==='preco'){const x=cardX;if(x&&b.dataset.denovo){x.pqRes=null;x.pqPri=null;buscaPreco(x,true)}return}const x=st.itens[0];if(!x)return;
   if(b.dataset.troca){x.item='';x.auto=false;resolve(x);salva();render();mostra(x);return}
   if(b.dataset.as!==undefined){const it=b.dataset.as;if(it){x.item=it;st.assoc[x.cod]=it}else{x.item='';x.tipo='fora';x.status='fora da lista';x.sem=true}if(it)resolve(x);salva();render();mostra(x);envia1(x)}};
-$('lista').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.m;const x=st.itens[i];if(!x)return;x.n--;if(x.n<=0)st.itens.splice(i,1);salva();render();if(i===0)$('card').hidden=true};
+$('lista').onclick=e=>{const b=e.target.closest('button');if(st.modo==='preco'){if(b){const i=+b.dataset.m;const x=st.pq[i];st.pq.splice(i,1);salva();render();if(x===cardX)$('card').hidden=true;return}const d=e.target.closest('[data-ver]');if(d&&st.pq[+d.dataset.ver])mostraPreco(st.pq[+d.dataset.ver]);return}if(!b)return;const i=+b.dataset.m;const x=st.itens[i];if(!x)return;x.n--;if(x.n<=0)st.itens.splice(i,1);salva();render();if(i===0)$('card').hidden=true};
 
 let ac=null;const bip=(f=1200)=>{try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(_){}try{navigator.vibrate&&navigator.vibrate(70)}catch(_){}};
 const planilha=()=>{try{return localStorage.getItem('leitor-planilha')||''}catch(_){return ''}};
@@ -128,7 +145,8 @@ window.addEventListener('online',flush);
 let ultimo='',ultimoT=0;
 async function lido(cod){
   cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
-  if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;if(st.enviado){st.itens=[];st.enviado=false}
+  if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;
+  if(st.modo==='preco')return lidoPreco(cod);if(st.enviado){st.itens=[];st.enviado=false}
   let x=st.itens.find(x=>x.cod===cod);
   if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}
   else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.itens.unshift(x)}
@@ -139,6 +157,50 @@ async function lido(cod){
     if(x.tipo==='novo'&&n){const sg=sugere(n);x.item=sg||n.split(' · ')[0].toLowerCase().trim().slice(0,50);x.auto=true;st.assoc[cod]=x.item;resolve(x);envia1(x)}
     salva();render();if(st.itens[0]===x)mostra(x)}
 }
+/* modo Ver preço: lê o código, acha o nome e pergunta ao Apps Script de preços (todas as redes de uma vez) */
+const pu=p=>p.porUn==null||!p.t?brl(p.preco):p.t.u==='un'?brl(p.porUn)+'/un':brl(p.porUn*1000)+(p.t.u==='g'?'/kg':'/L');
+let cardX=null;const PQK='leitor-pqcache';
+const pqCache=()=>{try{return JSON.parse(localStorage.getItem(PQK))||{}}catch(_){return {}}};
+function termos(x){const ts=[];const off=String(x.nome||'').split(' · ');const nm=(off[0]||'').replace(/\s+/g,' ').trim();const marca=off.length>2?off[1]:off.length===2&&!/\d/.test(off[1])?off[1]:'';const tam=off.find(p=>/\d\s*(kg|g|ml|l|un)\b/i.test(p))||'';
+  const w=nm.split(' ').filter(Boolean);
+  if(nm)ts.push([w.slice(0,4).join(' '),marca,tam].filter(Boolean).join(' '));
+  if(nm)ts.push([w.slice(0,2).join(' '),tam].filter(Boolean).join(' '));
+  if(x.item)ts.push(x.item);
+  return [...new Set(ts.map(t=>t.replace(/\s+/g,' ').trim().slice(0,80)).filter(t=>t.length>2))].slice(0,3)}
+async function pergunta(q,forca){const c=pqCache();const k=norm(q);if(!forca&&c[k]&&Date.now()-c[k].t<30*60*1000)return c[k].r;
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),45000);
+  try{const r=await fetch(urlPrecos()+'?q='+encodeURIComponent(q)+'&f=json',{signal:ctl.signal});const j=await r.json();if(!j||!Array.isArray(j.redes))throw new Error('resposta estranha');
+    const c2=pqCache();c2[k]={t:Date.now(),r:j};const ks=Object.keys(c2).sort((a,b)=>c2[b].t-c2[a].t);ks.slice(40).forEach(k=>delete c2[k]);try{localStorage.setItem(PQK,JSON.stringify(c2))}catch(_){}return j}
+  finally{clearTimeout(to)}}
+async function buscaPreco(x,forca,termoDigitado){
+  const ts=termoDigitado?[termoDigitado]:termos(x);if(!ts.length){x.pqEst='sem';salva();render();if(cardX===x)mostraPreco(x);return}
+  x.pqEst='busca';x.pqTermo=ts[0];render();if(cardX===x)mostraPreco(x);
+  let achou=false,erro='';
+  await Promise.all(ts.map(async(q,i)=>{try{const j=await pergunta(q,forca);if(!j.redes.length)return;
+      if(!x.pqRes||i<(x.pqPri??9)){x.pqRes=j;x.pqPri=i;x.pqTermo=q;x.pqEst='ok';achou=true;salva();render();if(cardX===x)mostraPreco(x);if(i===0||!x.bipou){x.bipou=true;bip(1500)}}}
+    catch(e){erro=e&&e.name==='AbortError'?'demorou demais':(e&&e.message)||'sem internet?'}}));
+  if(!achou&&!x.pqRes){x.pqEst=erro?'erro':'nada';x.pqErro=erro;x.pqTermo=ts[0]}
+  salva();render();if(cardX===x)mostraPreco(x)}
+function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='card '+(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'||x.pqEst==='sem'?'warn':'');
+  const r=x.pqRes;const titulo=x.item||(x.nome?x.nome.split(' · ')[0]:'')||'Código '+x.cod;
+  const sub=[x.nome&&x.item?x.nome:x.nome?x.nome.split(' · ').slice(1).join(' · '):'',x.nome?'':x.buscandoNome?'Buscando o nome do produto…':'Código '+x.cod].filter(Boolean).join(' · ');
+  let corpo='';
+  if(r&&r.redes.length){corpo=`<div class="pq">${r.redes.slice(0,6).map((d,i)=>{const p=d.prods[0];return `<div class="r${i===0?' b':''}"><a href="${esc(p.link||d.link)}" target="_blank" rel="noopener">${i===0?'🏆 ':''}${esc(d.m)}</a><span class="v">${esc(pu(p))}</span><small>${esc(p.nome)}${p.porUn!=null?' · '+esc(brl(p.preco)):''}</small></div>`}).join('')}</div>${r.redes.length>6?`<div class="sub" style="margin-top:6px">+ ${r.redes.length-6} redes · <a href="${esc(urlPrecos()+'?q='+encodeURIComponent(x.pqTermo||''))}" target="_blank" rel="noopener">ver todas</a></div>`:''}${x.pqEst==='busca'?'<div class="sub" style="margin-top:6px"><span class="spin"></span>procurando mais…</div>':''}`}
+  else if(x.pqEst==='busca')corpo=`<div class="sub" style="margin-top:10px"><span class="spin"></span>Buscando o preço nos mercados… (uns 10 segundos)</div>`;
+  else if(x.pqEst==='nada')corpo=`<div class="sub" style="margin-top:10px">Nenhum mercado mostrou preço para “${esc(x.pqTermo||'')}”. Tente um nome mais curto abaixo.</div>`;
+  else if(x.pqEst==='erro')corpo=`<div class="sub" style="margin-top:10px">Não consegui buscar agora (${esc(x.pqErro||'erro')}). <button type="button" data-denovo="1">Tentar de novo</button></div>`;
+  else if(x.pqEst==='sem')corpo=`<div class="sub" style="margin-top:10px">Não achei o nome deste produto. Digite o nome abaixo para ver o preço.</div>`;
+  c.innerHTML=`<span class="pill">${esc(x.status||'consulta de preço')}</span><h2>${esc(titulo)}</h2><div class="sub">${esc(sub)}</div>${x.preco?`<div class="sub" style="margin-top:4px">O app conhece: <b>${esc(brl(x.preco))}</b>${x.onde?' no '+esc(x.onde):''}</div>`:''}${corpo}
+  <form class="busca" id="buscaF"><input id="buscaT" type="search" enterkeyhint="search" value="${esc(x.pqTermo||'')}" placeholder="Nome do produto" aria-label="Buscar outro nome"><button type="submit">🔎</button></form>`;
+  $('buscaF').onsubmit=e=>{e.preventDefault();const t=$('buscaT').value.trim();if(t.length<3)return;x.pqRes=null;x.pqPri=null;$('buscaT').blur();buscaPreco(x,false,t)}}
+async function lidoPreco(cod){
+  let x=st.pq.find(x=>x.cod===cod);
+  if(x){st.pq.splice(st.pq.indexOf(x),1);st.pq.unshift(x)}
+  else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.pq.unshift(x);st.pq.splice(30)}
+  resolve(x);x.bipou=false;salva();render();bip(1250);$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
+  if(x.pqRes&&x.pqEst==='ok'){mostraPreco(x);return}
+  if(!x.nome){x.buscandoNome=true;mostraPreco(x);x.nome=await nomeOFF(cod);x.buscandoNome=false}
+  mostraPreco(x);buscaPreco(x)}
 function carregaZX(){return new Promise((ok,no)=>{if(window.ZXing)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>no(new Error('não consegui carregar o leitor (sem internet?)'));document.head.append(s)})}
 let rodando=false,stream=null;
 async function abre(){
@@ -159,6 +221,7 @@ $('go').onclick=abre;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream){rodando=false;stream.getTracks().forEach(t=>t.stop());stream=null;$('vw').hidden=true;$('go').hidden=false;$('go').disabled=false;$('go').textContent='Abrir câmera'}});
 $('envia').onclick=async()=>{
   const app=$('abreApp').href;
+  if(st.modo==='preco'){location.href=app;return}
   if(!st.itens.length||(topico&&planilha()&&!st.fila.length)){st.enviado=true;salva();location.href=app;return}
   const txt='LEITOR2|'+b64e({m:st.modo,r:st.itens.map(x=>[x.cod,x.n,x.item||'',x.nome||'',x.sem?1:0])});
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(_){}

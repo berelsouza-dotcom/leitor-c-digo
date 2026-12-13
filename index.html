@@ -15,7 +15,7 @@
 body{padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 92px);min-height:100dvh;display:flex;flex-direction:column;gap:10px}
 h1{font-size:20px;margin:0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg label{padding:9px 4px;text-align:center;font-weight:600;font-size:14px;line-height:1.2}.seg label small{display:block;font-weight:500;font-size:11px;opacity:.8}
 .dica{font-size:13px;color:var(--mute);margin:-4px 2px 0}
 .pq{display:flex;flex-direction:column;gap:6px;margin-top:10px}.pq .r{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.pq .r.b{border-color:var(--okb);background:var(--ok)}.pq .r a{color:inherit;font-weight:700;text-decoration:none}.pq .r small{grid-column:1/3;color:var(--mute);font-size:12px}.pq .r .v{font-weight:700;font-variant-numeric:tabular-nums}
@@ -51,7 +51,7 @@ h3{font-size:15px;margin:6px 0 0;color:var(--mute);font-weight:600}
 </head>
 <body>
 <div class="row" style="justify-content:space-between"><h1>Leitor</h1><span id="ct" style="color:var(--mute);font-size:14px"></span></div>
-<div class="seg"><label><input type="radio" name="modo" value="preco"> 🔎 Ver preço<small>não muda nada</small></label><label><input type="radio" name="modo" value="mercado" checked> 🛒 Lista<small>marca comprado</small></label><label><input type="radio" name="modo" value="casa"> 🏠 Despensa<small>tira de casa</small></label></div>
+<div class="seg"><label><input type="radio" name="modo" value="preco"> 🔎 Ver preço<small>não muda nada</small></label><label><input type="radio" name="modo" value="mercado" checked> 🛒 Lista<small>marca comprado</small></label><label><input type="radio" name="modo" value="casa"> 🏠 Despensa<small>tira de casa</small></label><label><input type="radio" name="modo" value="nota"> 🧾 Nota fiscal<small>QR do cupom</small></label></div>
 <p class="dica" id="dica"></p>
 <div id="progBox"><div class="prog"><span id="progT"></span><span id="progV"></span></div><div class="pbar"><span id="progB" style="width:0"></span></div></div>
 <div id="semCat" class="aviso" hidden>Abra o leitor pelo botão <b>📷 Leitor contínuo</b> do app para ver a lista e os preços aqui.</div>
@@ -73,7 +73,7 @@ const K='leitor-codigos-v2';
 let st={modo:'mercado',itens:[],pq:[],assoc:{},nomes:{},cat:null,enviado:false};
 try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.itens))st={...st,...s}}catch(_){}
 if(!Array.isArray(st.pq))st.pq=[];
-const MODOS=['preco','mercado','casa'];
+const MODOS=['preco','mercado','casa','nota'];
 const PRECOS_PADRAO='https://script.google.com/macros/s/AKfycbztDggKrJ6pgZnTBNVj6m648OswXj60vwsOD3CExjVOWvIXbhCdWO3b__xY8cGp4ErK/exec';
 const urlPrecos=()=>{try{return localStorage.getItem('leitor-precos')||PRECOS_PADRAO}catch(_){return PRECOS_PADRAO}};
 const salva=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(_){}};
@@ -85,7 +85,7 @@ try{const h=new URLSearchParams(location.hash.slice(1));const t=h.get('t');if(t&
   const c=h.get('c');if(c){const cat=b64d(c);if(cat&&Array.isArray(cat.l)){st.itens=[];st.pq=[];st.enviado=false;st.cat=cat}}
   salva();
   if(location.hash)history.replaceState(null,'',location.pathname)}catch(_){}
-document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{st.modo=r.value;$('card').hidden=true;salva();render()}});
+document.querySelectorAll('[name=modo]').forEach(r=>{r.checked=r.value===st.modo;r.onchange=()=>{const ant=st.modo;st.modo=r.value;$('card').hidden=true;salva();render();if(stream&&(ant==='nota')!==(st.modo==='nota')){rodando=false;stream.getTracks().forEach(t=>t.stop());stream=null;abre()}}});
 
 /* catálogo vindo do app: lista da semana, preços, códigos já conhecidos, despensa */
 const cat=()=>st.cat||{l:[],e:{},d:[]};
@@ -114,7 +114,7 @@ function render(){
   const L=lista();const tem=L.length>0;const noC=L.filter(x=>x.c).length;const total=st.itens.reduce((t,x)=>t+(x.preco||0)*x.n,0);
   $('semCat').hidden=!!st.cat;$('progBox').hidden=!(tem&&st.modo==='mercado');
   $('progT').innerHTML=`<b>${noC} de ${L.length}</b> da lista no carrinho`;$('progV').innerHTML=total?`≈ <b>${brl(total)}</b>`:'';$('progB').style.width=(tem?Math.round(noC/L.length*100):0)+'%';
-  $('dica').textContent=st.modo==='preco'?'Passe o código e veja o preço nos mercados. Não marca nada na lista nem na despensa.':st.modo==='casa'?'Cada leitura tira 1 embalagem da despensa. O que acabar vai para a lista.':'Cada leitura marca o item como comprado na lista.';
+  $('dica').textContent=st.modo==='nota'?'Aponte para o QR code do cupom fiscal. A nota vai sozinha para o app e o Dell lê os itens.':st.modo==='preco'?'Passe o código e veja o preço nos mercados. Não marca nada na lista nem na despensa.':st.modo==='casa'?'Cada leitura tira 1 embalagem da despensa. O que acabar vai para a lista.':'Cada leitura marca o item como comprado na lista.';
   if(st.modo==='preco'){$('lidosT').hidden=!st.pq.length;$('lidosT').textContent='Consultados agora';$('ct').textContent=st.pq.length?st.pq.length+(st.pq.length===1?' consultado':' consultados'):'';$('envia').textContent='Voltar para o app';
     $('lista').innerHTML=st.pq.map((x,i)=>{const b=x.pqRes&&x.pqRes.redes[0];return `<div class="it ${cls(x)}" data-ver="${i}"><span class="dot"></span><span class="nm"><b>${esc(x.item||(x.nome||'').split(' · ')[0]||'Código '+x.cod)}</b><small>${b?'mais barato: '+esc(b.m):x.pqEst==='busca'?'buscando…':x.pqEst==='nada'?'sem preço nos sites':esc(x.status)}</small></span><span class="pr">${b?esc(pu(b.prods[0])):''}</span><button type="button" data-m="${i}" aria-label="tirar da lista">−</button></div>`}).join('');return}
   $('lidosT').textContent='Lidos agora';
@@ -144,6 +144,7 @@ async function flush(){if(enviando||!st.fila.length||!planilha())return;enviando
 window.addEventListener('online',flush);
 let ultimo='',ultimoT=0;
 async function lido(cod){
+  if(st.modo==='nota')return lidoNota(cod);
   cod=String(cod).replace(/\D/g,'');if(cod.length<8)return;const t=Date.now();
   if(cod===ultimo&&t-ultimoT<2500){ultimoT=t;return}ultimo=cod;ultimoT=t;
   if(st.modo==='preco')return lidoPreco(cod);if(st.enviado){st.itens=[];st.enviado=false}
@@ -156,6 +157,17 @@ async function lido(cod){
   if(!x.nome||x.tipo==='novo'){const n=x.nome||await nomeOFF(cod);x.nome=n;
     if(x.tipo==='novo'&&n){const sg=sugere(n);x.item=sg||n.split(' · ')[0].toLowerCase().trim().slice(0,50);x.auto=true;st.assoc[cod]=x.item;resolve(x);envia1(x)}
     salva();render();if(st.itens[0]===x)mostra(x)}
+}
+/* modo Nota fiscal: lê o QR do cupom e manda a chave pela planilha; o programa do Dell lê os itens na SEFAZ */
+let notasLidas={};
+function lidoNota(txt){
+  txt=String(txt||'').trim();const m=txt.replace(/\s/g,'').match(/(\d{44})/);if(!m)return;const ch=m[1];
+  if(notasLidas[ch]&&Date.now()-notasLidas[ch]<60000)return;notasLidas[ch]=Date.now();
+  bip(1250);$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
+  const c=$('card');c.hidden=false;
+  if(!topico||!planilha()){c.className='card warn';c.innerHTML='<span class="pill">Nota fiscal</span><div>Abra o leitor pelo botão do app Cardápio para a nota ir sozinha.</div>';return}
+  st.fila.push('NFCE|'+txt.slice(0,600));salva();flush();
+  c.className='card ok';c.innerHTML='<span class="pill">Nota fiscal ✓</span><h2>Nota enviada</h2><div>O Dell abre a nota na SEFAZ e os itens aparecem no app em uns 15 segundos. Pode ler outra.</div>';
 }
 /* modo Ver preço: lê o código, acha o nome e pergunta ao Apps Script de preços (todas as redes de uma vez) */
 const pu=p=>p.porUn==null||!p.t?brl(p.preco):p.t.u==='un'?brl(p.porUn)+'/un':brl(p.porUn*1000)+(p.t.u==='g'?'/kg':'/L');
@@ -210,11 +222,11 @@ async function abre(){
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
     const v=$('v');v.srcObject=stream;$('vw').hidden=false;await v.play();$('go').hidden=true;rodando=true;
     try{const tr=stream.getVideoTracks()[0];const c=tr.getCapabilities?.();if(c&&c.focusMode&&c.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(_){}
-    let det=null;try{if('BarcodeDetector' in window){const f=await BarcodeDetector.getSupportedFormats();if(f.includes('ean_13'))det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']})}}catch(_){}
+    let det=null;try{if('BarcodeDetector' in window){const f=await BarcodeDetector.getSupportedFormats();if(st.modo==='nota'){if(f.includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}else if(f.includes('ean_13'))det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']})}}catch(_){}
     if(det){const passo=async()=>{if(!rodando)return;try{const r=await det.detect(v);if(r[0])lido(r[0].rawValue)}catch(_){}setTimeout(passo,150)};passo();return}
-    await carregaZX();const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);const mf=new ZXing.MultiFormatReader();mf.setHints(h);
+    await carregaZX();const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,st.modo==='nota'?[ZXing.BarcodeFormat.QR_CODE]:[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);const mf=new ZXing.MultiFormatReader();mf.setHints(h);
     const cv=document.createElement('canvas');const cx=cv.getContext('2d',{willReadFrequently:true});let vez=0;
-    const passo=()=>{if(!rodando)return;try{if(v.videoWidth){const w=v.videoWidth,hh=v.videoHeight;const sh=Math.round(hh*(vez++%2?.6:.35));cv.width=w;cv.height=sh;cx.drawImage(v,0,(hh-sh)/2,w,sh,0,0,w,sh);const r=mf.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(r)lido(r.getText())}}catch(_){}setTimeout(passo,120)};passo();
+    const passo=()=>{if(!rodando)return;try{if(v.videoWidth){const w=v.videoWidth,hh=v.videoHeight;const sh=st.modo==='nota'?hh:Math.round(hh*(vez++%2?.6:.35));cv.width=w;cv.height=sh;cx.drawImage(v,0,(hh-sh)/2,w,sh,0,0,w,sh);const r=mf.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(r)lido(r.getText())}}catch(_){}setTimeout(passo,120)};passo();
   }catch(err){$('go').disabled=false;$('go').textContent='Tentar de novo';const c=$('card');c.hidden=false;c.className='card bad';c.innerHTML=`<span class="pill">Câmera</span><div>Não consegui abrir a câmera (${esc((err&&(err.name||err.message))||'erro')}). No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</div>`}
 }
 $('go').onclick=abre;

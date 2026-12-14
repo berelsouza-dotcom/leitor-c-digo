@@ -108,13 +108,15 @@ function lerShopify(tx, base) {
 /* pesquisa pelo código de barras: 1) as lojas VTEX acham o produto exato pelo EAN;
    2) com o nome e a marca de lá, pesquisa as outras redes exigindo a marca */
 function pesquisaCodigo(cod, qDigitado) {
-  const cache = CacheService.getScriptCache(); const ck = 'v7:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  const cache = CacheService.getScriptCache(); const ck = 'v8:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes(); const ms = Object.keys(VTEX);
   let rs = [];
   try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: VTEX[m] + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}
   const exatas = {}; let nome = '', marca = '';
   rs.forEach((r, i) => { try { if (!r || r.getResponseCode() >= 400) return; const ps = lerVtex(r.getContentText(), VTEX[ms[i]]).filter(p => p.eans.indexOf(cod) >= 0 || p.eans.some(e => e.replace(/^0+/, '') === cod.replace(/^0+/, '')));
-    if (ps.length) { exatas[ms[i]] = ps; if (!nome) { nome = ps[0].nome.replace(/ \((preço por kg|sem estoque na região)\)/g, ''); marca = ps[0].marca; } } } catch (_) {} });
+    if (ps.length) { exatas[ms[i]] = ps; if (!nome) nome = ps[0].nome.replace(/ \((preço por kg|sem estoque na região)\)/g, '');
+      /* marca só vale se aparecer no nome (a Swift, por exemplo, põe "Swift" como marca de tudo) */
+      if (!marca) ps.forEach(p => { const mk = norm(p.marca).split(' ')[0]; if (!marca && mk.length >= 3 && norm(p.nome).indexOf(mk) >= 0) marca = p.marca; }); } } catch (_) {} });
   const q = nome || qDigitado || '';
   /* nome curto: tira palavras de categoria que cada rede escreve de um jeito (wafer, chocolate, biscoito...) */
   const GEN = /^(wafer|chocolate|chocolates|biscoito|biscoitos|bolacha|bolachas|recheado|recheada|tradicional|original|sabor|pacote|caixa|lata|garrafa|pet|unidade|unidades|embalagem|pote|refil|sache|sachê|com|de|da|do|das|dos|e|em|ao|para)$/i;

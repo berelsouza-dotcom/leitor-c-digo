@@ -108,7 +108,7 @@ function lerShopify(tx, base) {
 /* pesquisa pelo código de barras: 1) as lojas VTEX acham o produto exato pelo EAN;
    2) com o nome e a marca de lá, pesquisa as outras redes exigindo a marca */
 function pesquisaCodigo(cod, qDigitado) {
-  const cache = CacheService.getScriptCache(); const ck = 'v8:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  const cache = CacheService.getScriptCache(); const ck = 'v9:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes(); const ms = Object.keys(VTEX);
   let rs = [];
   try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: VTEX[m] + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}
@@ -124,8 +124,13 @@ function pesquisaCodigo(cod, qDigitado) {
   const ws = q.replace(/\b\d+(?:[.,]\d+)?\s*(kg|g|gr|l|lt|ml|un|unid|unidades)\b/gi, ' ').split(/\s+/).filter(w => w && !GEN.test(w) && norm(w).length >= 3);
   const q2 = (ws.slice(0, 4).join(' ') + ' ' + tamTxt).trim();
   let r = q2 ? pesquisa(q2, true, marca) : {q: '', redes: [], falhas: []};
+  /* variante (zero, diet, light, sem lactose...) tem que bater com o produto do código */
+  const VAR = ['zero', 'diet', 'light', 'sem acucar', 'sem lactose', 'zero lactose', 'integral', 'desnatado', 'semidesnatado', 'sem gluten'];
+  const vs = n => { const t = ' ' + norm(n) + ' '; return VAR.filter(v => t.indexOf(' ' + v + ' ') >= 0).sort().join('|'); };
+  const ref = nome ? vs(nome) : null;
+  const outras = r.redes.filter(x => !exatas[x.m]).map(x => ref === null ? x : Object.assign({}, x, {prods: (x.prods || []).filter(p => vs(p.nome) === ref)})).filter(x => (x.prods || []).length);
   const redes = Object.keys(exatas).map(m => ({m: m, link: m === 'Swift' ? VTEX[m] + '/' + cod + '?_q=' + cod + '&map=ft' : VTEX[m] + '/s?q=' + cod, prods: exatas[m].slice(0, 3), exato: true}))
-    .concat(r.redes.filter(x => !exatas[x.m]));
+    .concat(outras);
   const out = {q: q, cod: cod, nome: nome, marca: marca, data: Date.now(), redes: ordena(redes), falhas: r.falhas.filter(m => !exatas[m])};
   try { cache.put(ck, JSON.stringify(out), 1800); } catch (_) {}
   return out;

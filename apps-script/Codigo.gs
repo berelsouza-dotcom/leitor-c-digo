@@ -8,7 +8,8 @@ const VTEX = {
   'Oba Hortifruti': 'https://www.obahortifruti.com.br',
   'Carrefour': 'https://mercado.carrefour.com.br',
   "Sam's Club": 'https://www.samsclub.com.br',
-  'Mambo': 'https://www.mambo.com.br'
+  'Mambo': 'https://www.mambo.com.br',
+  'Giga Atacado': 'https://www.giga.com.vc'
 };
 /* endereço da API quando o site bloqueia o Google (o Carrefour dá 503; o domínio interno da VTEX responde) */
 const API = {'Carrefour': 'https://carrefourbrfood.vtexcommercestable.com.br'};
@@ -35,7 +36,7 @@ function doGet(e) {
 
 /* região de entrega do CEP em cada loja VTEX (sem ela, Swift e Carrefour mostram tudo indisponível) */
 function regioes() {
-  const c = CacheService.getScriptCache(); const k = 'regs4' + CEP; const v = c.get(k); if (v) return JSON.parse(v);
+  const c = CacheService.getScriptCache(); const k = 'regs5' + CEP; const v = c.get(k); if (v) return JSON.parse(v);
   const ms = Object.keys(VTEX); const out = {};
   try {
     const rs = UrlFetchApp.fetchAll(ms.map(m => ({url: api(m) + '/api/checkout/pub/regions?country=BRA&postalCode=' + CEP, muteHttpExceptions: true, headers: UA})));
@@ -45,7 +46,7 @@ function regioes() {
 }
 
 function pesquisa(q, semCache, marca) {
-  const cache = CacheService.getScriptCache(); const ck = 'v12:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
+  const cache = CacheService.getScriptCache(); const ck = 'v13:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
   const hit = semCache ? null : cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes();
   const pedidos = [], quem = [];
@@ -111,7 +112,7 @@ function lerShopify(tx, base) {
 /* pesquisa pelo código de barras: 1) as lojas VTEX acham o produto exato pelo EAN;
    2) com o nome e a marca de lá, pesquisa as outras redes exigindo a marca */
 function pesquisaCodigo(cod, qDigitado) {
-  const cache = CacheService.getScriptCache(); const ck = 'v12:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  const cache = CacheService.getScriptCache(); const ck = 'v13:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes(); const ms = Object.keys(VTEX);
   let rs = [];
   try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}

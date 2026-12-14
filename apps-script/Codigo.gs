@@ -45,7 +45,7 @@ function regioes() {
 }
 
 function pesquisa(q, semCache, marca) {
-  const cache = CacheService.getScriptCache(); const ck = 'v11:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
+  const cache = CacheService.getScriptCache(); const ck = 'v12:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
   const hit = semCache ? null : cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes();
   const pedidos = [], quem = [];
@@ -111,7 +111,7 @@ function lerShopify(tx, base) {
 /* pesquisa pelo código de barras: 1) as lojas VTEX acham o produto exato pelo EAN;
    2) com o nome e a marca de lá, pesquisa as outras redes exigindo a marca */
 function pesquisaCodigo(cod, qDigitado) {
-  const cache = CacheService.getScriptCache(); const ck = 'v11:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  const cache = CacheService.getScriptCache(); const ck = 'v12:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes(); const ms = Object.keys(VTEX);
   let rs = [];
   try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}
@@ -215,16 +215,17 @@ function tam(nome) {
   return null;
 }
 /* palavras que indicam outro produto (derivado, outra carne, pronto); só valem se não estiverem no que foi pesquisado */
-const OUTRO = /hamburg|burger|suin|porco|frango|\bave\b|cordeiro|ovino|linguic|salsich|espetinh|kibe|quibe|almondeg|empanad|nugget|sabor|aroma|tempero|temperad|molho|salgad|petisco|caldo|sopa|cozid|pronto|congelad[ao] pronto|marmita|refeic|lasanha|pizza|torta|recheio|recheado|desfiad|em cubos|iscas|tirinhas|\bkit\b|\bpack\b|racao|\bpet\b|snack|chips|biscoit|bolach|vegetal|plant|vegano|soja/;
+const OUTRO = /hamburg|burger|suin|porco|frango|cordeiro|ovino|linguic|\bling\b|macarr|instantane|lamen|miojo|salsich|espetinh|kibe|quibe|almondeg|empanad|nugget|sabor|aroma|tempero|temperad|molho|salgad|petisco|caldo|sopa|cozid|pronto|congelad[ao] pronto|marmita|refeic|lasanha|pizza|torta|recheio|recheado|desfiad|em cubos|iscas|tirinhas|\bkit\b|\bpack\b|racao|\bpet\b|snack|chips|biscoit|bolach|vegetal|plant|vegano|soja/;
 function filtra(q, lista) {
   const ws = palavras(q); const nq = norm(q);
   let ok = lista.filter(x => { const n = norm(x.nome); return ws.every(w => n.indexOf(w) >= 0); });
   const limpo = ok.filter(x => { const ex = norm(x.nome).match(new RegExp(OUTRO.source, 'g')) || []; return !ex.some(e => nq.indexOf(e.trim()) < 0); });
   if (limpo.length) ok = limpo;
   /* o produto em si (termo entre as 3 primeiras palavras) vem antes de quem só cita o termo */
-  const principal = x => { const p = norm(x.nome).split(' ').slice(0, 4).join(' '); return ws.length && p.indexOf(ws[0]) >= 0 ? 0 : 1; };
+  const principal = x => { if (!ws.length) return 0; const i = norm(x.nome).split(' ').findIndex(w => w.indexOf(ws[0]) >= 0); return i < 0 ? 2 : i <= 1 ? 0 : i <= 3 ? 1 : 2; };
   const tt = tam(q); const mesmo = tt ? ok.filter(x => x.t && x.t.u === tt.u && Math.abs(x.t.q - tt.q) <= tt.q * 0.05) : []; if (mesmo.length) ok = mesmo;
-  return ok.sort((a, b) => principal(a) - principal(b) || ((a.porUn == null ? 1e9 : a.porUn) - (b.porUn == null ? 1e9 : b.porUn)) || a.preco - b.preco);
+  ok.forEach(x => { x.pri = principal(x); });
+  return ok.sort((a, b) => a.pri - b.pri || ((a.porUn == null ? 1e9 : a.porUn) - (b.porUn == null ? 1e9 : b.porUn)) || a.preco - b.preco);
 }
 function corrigeKg(redes) {
   const todos = []; redes.forEach(r => r.prods.forEach(p => todos.push(p)));
@@ -238,7 +239,7 @@ function corrigeKg(redes) {
     const aprox = /aprox|peso vari|\bpe[cç]a\b|inteir|congelad|resfriad|bandeja/i.test(p.nome) && p.porUn * 1000 < 15 && p.preco >= 15;
     if (pelaRef || aprox) { p.t = {q: 1000, u: 'g'}; p.porUn = kg; p.nome += ' (preço por kg)'; }
   });
-  redes.forEach(r => r.prods.sort((a, b) => ((a.porUn == null ? 1e9 : a.porUn) - (b.porUn == null ? 1e9 : b.porUn)) || a.preco - b.preco));
+  redes.forEach(r => r.prods.sort((a, b) => (a.pri || 0) - (b.pri || 0) || ((a.porUn == null ? 1e9 : a.porUn) - (b.porUn == null ? 1e9 : b.porUn)) || a.preco - b.preco));
 }
 function ordena(redes) {
   corrigeKg(redes);

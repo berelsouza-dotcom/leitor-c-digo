@@ -10,6 +10,9 @@ const VTEX = {
   "Sam's Club": 'https://www.samsclub.com.br',
   'Mambo': 'https://www.mambo.com.br'
 };
+/* endereço da API quando o site bloqueia o Google (o Carrefour dá 503; o domínio interno da VTEX responde) */
+const API = {'Carrefour': 'https://carrefourbrfood.vtexcommercestable.com.br'};
+function api(m) { return API[m] || VTEX[m]; }
 const PAGINAS = {
   'Tenda Atacado': t => 'https://www.tendaatacado.com.br/busca?q=' + enc(t),
   'Sonda': t => 'https://www.sondadelivery.com.br/delivery/busca/' + enc(t),
@@ -32,22 +35,22 @@ function doGet(e) {
 
 /* região de entrega do CEP em cada loja VTEX (sem ela, Swift e Carrefour mostram tudo indisponível) */
 function regioes() {
-  const c = CacheService.getScriptCache(); const k = 'regs3' + CEP; const v = c.get(k); if (v) return JSON.parse(v);
+  const c = CacheService.getScriptCache(); const k = 'regs4' + CEP; const v = c.get(k); if (v) return JSON.parse(v);
   const ms = Object.keys(VTEX); const out = {};
   try {
-    const rs = UrlFetchApp.fetchAll(ms.map(m => ({url: VTEX[m] + '/api/checkout/pub/regions?country=BRA&postalCode=' + CEP, muteHttpExceptions: true, headers: UA})));
+    const rs = UrlFetchApp.fetchAll(ms.map(m => ({url: api(m) + '/api/checkout/pub/regions?country=BRA&postalCode=' + CEP, muteHttpExceptions: true, headers: UA})));
     rs.forEach((r, i) => { try { const j = JSON.parse(r.getContentText()); const id = j && j[0] && j[0].id; if (id) out[ms[i]] = id; } catch (_) {} });
   } catch (_) {}
   c.put(k, JSON.stringify(out), 21600); return out;
 }
 
 function pesquisa(q, semCache, marca) {
-  const cache = CacheService.getScriptCache(); const ck = 'v7:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
+  const cache = CacheService.getScriptCache(); const ck = 'v10:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
   const hit = semCache ? null : cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes();
   const pedidos = [], quem = [];
   Object.keys(VTEX).forEach(m => {
-    let u = VTEX[m] + '/api/io/_v/api/intelligent-search/product_search/?query=' + enc(q) + '&count=24';
+    let u = api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + enc(q) + '&count=24';
     if (reg[m]) u += '&regionId=' + enc(reg[m]);
     pedidos.push({url: u, muteHttpExceptions: true, headers: UA}); quem.push([m, 'vtex']);
   });
@@ -57,9 +60,9 @@ function pesquisa(q, semCache, marca) {
   let resp = [];
   try { resp = UrlFetchApp.fetchAll(pedidos); } catch (err) { resp = pedidos.map(p => { try { return UrlFetchApp.fetch(p.url, p); } catch (_) { return null; } }); }
   const vazioVtex = r => { if (!r || r.getResponseCode() >= 400) return true; try { const j = JSON.parse(r.getContentText()); return Array.isArray(j) ? !j.length : !(j.products || []).length; } catch (_) { return true; } };
-  const alternativas = m => [VTEX[m] + '/api/io/_v/api/intelligent-search/product_search/?query=' + enc(q) + '&count=24',
-    VTEX[m] + '/api/catalog_system/pub/products/search?ft=' + enc(q) + '&_from=0&_to=23',
-    VTEX[m] + '/api/catalog_system/pub/products/search?ft=' + enc(q) + '&_from=0&_to=23&sc=1'];
+  const alternativas = m => [api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + enc(q) + '&count=24',
+    api(m) + '/api/catalog_system/pub/products/search?ft=' + enc(q) + '&_from=0&_to=23',
+    api(m) + '/api/catalog_system/pub/products/search?ft=' + enc(q) + '&_from=0&_to=23&sc=1'];
   for (let rodada = 0; rodada < 3; rodada++) {
     const extra = [];
     resp.forEach((r, i) => { const [m, tipo] = quem[i]; if (!/^vtex/.test(tipo) || !vazioVtex(r)) return; extra.push([i, {url: alternativas(m)[rodada], muteHttpExceptions: true, headers: UA}]); });
@@ -108,10 +111,10 @@ function lerShopify(tx, base) {
 /* pesquisa pelo código de barras: 1) as lojas VTEX acham o produto exato pelo EAN;
    2) com o nome e a marca de lá, pesquisa as outras redes exigindo a marca */
 function pesquisaCodigo(cod, qDigitado) {
-  const cache = CacheService.getScriptCache(); const ck = 'v9:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  const cache = CacheService.getScriptCache(); const ck = 'v10:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes(); const ms = Object.keys(VTEX);
   let rs = [];
-  try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: VTEX[m] + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}
+  try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}
   const exatas = {}; let nome = '', marca = '';
   rs.forEach((r, i) => { try { if (!r || r.getResponseCode() >= 400) return; const ps = lerVtex(r.getContentText(), VTEX[ms[i]]).filter(p => p.eans.indexOf(cod) >= 0 || p.eans.some(e => e.replace(/^0+/, '') === cod.replace(/^0+/, '')));
     if (ps.length) { exatas[ms[i]] = ps; if (!nome) nome = ps[0].nome.replace(/ \((preço por kg|sem estoque na região)\)/g, '');
@@ -156,6 +159,8 @@ function palavras(q) { return norm(q.replace(/\b\d+(?:[.,]\d+)?\s*(kg|g|gr|l|lt|
 /* páginas comuns: procura dados de produto (JSON-LD ou JSON embutido) com nome e preço */
 function lerHtml(tx, q) {
   tx = String(tx); let out = [];
+  const nag = lerNagumo(tx); if (nag) return nag;
+  const son = lerSonda(tx); if (son) return son;
   const blocos = []; let m; const re = /<script[^>]*(?:application\/(?:ld\+)?json|__NEXT_DATA__)[^>]*>([\s\S]*?)<\/script>/gi;
   while ((m = re.exec(tx))) blocos.push(m[1]);
   blocos.forEach(b => { try { out = out.concat(lerJson(JSON.parse(b), q)); } catch (_) {} });
@@ -177,6 +182,25 @@ function lerHtml(tx, q) {
     }
   }
   return out;
+}
+/* Nagumo: os produtos vêm em JSON dentro do atributo products="..." de <search-card-grid> */
+function desHtml(t) { return String(t).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (a, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&'); }
+function lerNagumo(tx) {
+  const m = tx.match(/<search-card-grid[^>]*?\sproducts="([^"]*)"/); if (!m) return null;
+  let a = []; try { a = JSON.parse(desHtml(m[1])); } catch (_) { return null; }
+  return a.map(p => { const s = p.price && p.price.sales; const preco = s && s.value; const nome = String(p.productName || ''); const pk = !!p.weighable || porKg(nome);
+    const t = pk ? {q: 1000, u: 'g'} : tam(nome);
+    return {nome: nome + (pk ? ' (preço por kg)' : '') + (p.available === false ? ' (sem estoque)' : ''), preco: preco, t: t, porUn: t && preco > 0 ? preco / t.q : null, link: p.productShowFullUrl ? (/^http/.test(p.productShowFullUrl) ? '' : 'https://www.nagumo.com.br') + p.productShowFullUrl : '', indisp: p.available === false}; })
+    .filter(p => p.preco > 0).sort((x, y) => (x.indisp ? 1 : 0) - (y.indisp ? 1 : 0));
+}
+/* Sonda: página ASP.NET com <span ...lblTitulo class="tit">nome</span> ... <span ...lblValorPor>80,94</span> */
+function lerSonda(tx) {
+  if (tx.indexOf('lblTitulo') < 0) return null;
+  const out = [];
+  tx.split('lblTitulo"').slice(1).forEach(ch => { if (out.length >= 40) return; const n = ch.match(/^[^>]*>([^<]+)</); const v = ch.match(/lblValorPor"[^>]*>\s*([\d.]+,\d{2})/); if (!n || !v) return;
+    const nome = desHtml(n[1]).replace(/\s+/g, ' ').trim(); const preco = parseFloat(v[1].replace(/\./g, '').replace(',', '.')); const pk = porKg(nome); const t = pk ? {q: 1000, u: 'g'} : tam(nome);
+    out.push({nome: nome, preco: preco, t: t, porUn: t && preco > 0 ? preco / t.q : null, link: ''}); });
+  return out.length ? out : null;
 }
 function porKg(nome) { return /\bde\s*\d+(?:[.,]\d+)?\s*kg\s*a\s*\d+(?:[.,]\d+)?\s*kg\b|pre[cç]o por (quilo|kg)|peso vari[aá]vel|\bpor kg\b|\(kg\)/i.test(String(nome)); }
 function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -250,7 +274,7 @@ function teste() { const r = pesquisa('chester', true); Logger.log(r.redes.map(x
 /* se alguma rede não responde: escolha "diagnostico" e Executar; mostra o que cada site devolveu */
 function diagnostico(q) {
   q = q || 'chester'; const reg = regioes(); Logger.log('Regiões: ' + JSON.stringify(reg));
-  const lista = Object.keys(VTEX).map(m => [m, VTEX[m] + '/api/io/_v/api/intelligent-search/product_search/?query=' + q + '&count=3' + (reg[m] ? '&regionId=' + reg[m] : ''), null])
+  const lista = Object.keys(VTEX).map(m => [m, api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + q + '&count=3' + (reg[m] ? '&regionId=' + reg[m] : ''), null])
     .concat(Object.keys(GPA).map(m => [m, 'https://api.vendas.gpa.digital/' + GPA[m].sigla + '/search/search', {terms: q, page: 1, sortBy: 'relevance', resultsPerPage: 3, allowRedirect: true, storeId: GPA[m].loja, department: 'ecom', customerPlus: true, partner: 'linx'}]))
     .concat(Object.keys(PAGINAS).map(m => [m, PAGINAS[m](q), null]));
   lista.forEach(([m, u, body]) => {

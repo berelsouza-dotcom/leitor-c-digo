@@ -45,7 +45,7 @@ function regioes() {
 }
 
 function pesquisa(q, semCache, marca) {
-  const cache = CacheService.getScriptCache(); const ck = 'v10:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
+  const cache = CacheService.getScriptCache(); const ck = 'v11:q:' + norm(q) + (marca ? '|' + norm(marca) : '');
   const hit = semCache ? null : cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes();
   const pedidos = [], quem = [];
@@ -111,7 +111,7 @@ function lerShopify(tx, base) {
 /* pesquisa pelo código de barras: 1) as lojas VTEX acham o produto exato pelo EAN;
    2) com o nome e a marca de lá, pesquisa as outras redes exigindo a marca */
 function pesquisaCodigo(cod, qDigitado) {
-  const cache = CacheService.getScriptCache(); const ck = 'v10:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  const cache = CacheService.getScriptCache(); const ck = 'v11:c:' + cod; const hit = cache.get(ck); if (hit) return JSON.parse(hit);
   const reg = regioes(); const ms = Object.keys(VTEX);
   let rs = [];
   try { rs = UrlFetchApp.fetchAll(ms.map(m => ({url: api(m) + '/api/io/_v/api/intelligent-search/product_search/?query=' + cod + '&count=6' + (reg[m] ? '&regionId=' + enc(reg[m]) : ''), muteHttpExceptions: true, headers: UA}))); } catch (_) {}
@@ -184,14 +184,15 @@ function lerHtml(tx, q) {
   return out;
 }
 /* Nagumo: os produtos vêm em JSON dentro do atributo products="..." de <search-card-grid> */
-function desHtml(t) { return String(t).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (a, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&'); }
+const ENT = {aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', atilde: 'ã', otilde: 'õ', acirc: 'â', ecirc: 'ê', ocirc: 'ô', ccedil: 'ç', agrave: 'à', Aacute: 'Á', Eacute: 'É', Ccedil: 'Ç', Atilde: 'Ã', nbsp: ' '};
+function desHtml(t) { return String(t).replace(/&([a-zA-Z]+);/g, (a, n) => n === 'amp' || n === 'quot' || n === 'lt' || n === 'gt' ? a : ENT[n] || a).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (a, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&'); }
 function lerNagumo(tx) {
   const m = tx.match(/<search-card-grid[^>]*?\sproducts="([^"]*)"/); if (!m) return null;
   let a = []; try { a = JSON.parse(desHtml(m[1])); } catch (_) { return null; }
-  return a.map(p => { const s = p.price && p.price.sales; const preco = s && s.value; const nome = String(p.productName || ''); const pk = !!p.weighable || porKg(nome);
+  return a.map(p => { const s = p.price && p.price.sales; const preco = s && s.value; const nome = desHtml(String(p.productName || '')); const pk = !!p.weighable || porKg(nome);
     const t = pk ? {q: 1000, u: 'g'} : tam(nome);
     return {nome: nome + (pk ? ' (preço por kg)' : '') + (p.available === false ? ' (sem estoque)' : ''), preco: preco, t: t, porUn: t && preco > 0 ? preco / t.q : null, link: p.productShowFullUrl ? (/^http/.test(p.productShowFullUrl) ? '' : 'https://www.nagumo.com.br') + p.productShowFullUrl : '', indisp: p.available === false}; })
-    .filter(p => p.preco > 0).sort((x, y) => (x.indisp ? 1 : 0) - (y.indisp ? 1 : 0));
+    .filter(p => p.preco > 0).filter((p, i, a) => !p.indisp || !a.some(x => !x.indisp));
 }
 /* Sonda: página ASP.NET com <span ...lblTitulo class="tit">nome</span> ... <span ...lblValorPor>80,94</span> */
 function lerSonda(tx) {

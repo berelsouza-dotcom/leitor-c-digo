@@ -116,7 +116,7 @@ function render(){
   $('progT').innerHTML=`<b>${noC} de ${L.length}</b> da lista no carrinho`;$('progV').innerHTML=total?`≈ <b>${brl(total)}</b>`:'';$('progB').style.width=(tem?Math.round(noC/L.length*100):0)+'%';
   $('dica').textContent=st.modo==='nota'?'Aponte para o QR code do cupom fiscal. A nota vai sozinha para o app e o Dell lê os itens.':st.modo==='preco'?'Passe o código e veja o preço nos mercados. Não marca nada na lista nem na despensa.':st.modo==='casa'?'Cada leitura tira 1 embalagem da despensa. O que acabar vai para a lista.':'Cada leitura marca o item como comprado na lista.';
   if(st.modo==='preco'){$('lidosT').hidden=!st.pq.length;$('lidosT').textContent='Consultados agora';$('ct').textContent=st.pq.length?st.pq.length+(st.pq.length===1?' consultado':' consultados'):'';$('envia').textContent='Voltar para o app';
-    $('lista').innerHTML=st.pq.map((x,i)=>{const b=x.pqRes&&x.pqRes.redes[0];return `<div class="it ${cls(x)}" data-ver="${i}"><span class="dot"></span><span class="nm"><b>${esc(x.item||(x.nome||'').split(' · ')[0]||'Código '+x.cod)}</b><small>${b?'mais barato: '+esc(b.m):x.pqEst==='busca'?'buscando…':x.pqEst==='nada'?'sem preço nos sites':esc(x.status)}</small></span><span class="pr">${b?esc(pu(b.prods[0])):''}</span><button type="button" data-m="${i}" aria-label="tirar da lista">−</button></div>`}).join('');return}
+    $('lista').innerHTML=st.pq.map((x,i)=>{const b=x.pqRes&&x.pqRes.redes[0];return `<div class="it ${cls(x)}" data-ver="${i}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nomeLoja||(x.nome||'').split(' · ')[0]||'Código '+x.cod)}</b><small>${b?'mais barato: '+esc(b.m):x.pqEst==='busca'?'buscando…':x.pqEst==='nada'?'sem preço nos sites':esc(x.status)}</small></span><span class="pr">${b?esc(pu(b.prods[0])):''}</span><button type="button" data-m="${i}" aria-label="tirar da lista">−</button></div>`}).join('');return}
   $('lidosT').textContent='Lidos agora';
   const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n?n+(n===1?' lido':' lidos'):'';
   $('lidosT').hidden=!st.itens.length;
@@ -191,14 +191,15 @@ async function buscaPreco(x,forca,termoDigitado){
   const marca=norm((String(x.nome||'').split(' · ').length>2?String(x.nome).split(' · ')[1]:'')||'').split(' ')[0]||'';
   await Promise.all(ts.map(async(q,i)=>{try{const j=await pergunta(q,forca,!termoDigitado&&i===0&&/^\d{8,14}$/.test(x.cod||'')?x.cod:'');
       if(marca.length>=3&&!termoDigitado)j.redes=j.redes.filter(d=>d.exato||(d.prods||[]).some(p=>norm(p.nome).includes(marca)));
+      if(j.nome&&j.cod&&j.cod===x.cod&&!x.nomeLoja){x.nomeLoja=String(j.nome).replace(/\s+/g,' ').trim();salva();render();if(cardX===x)mostraPreco(x)}
       if(!j.redes.length)return;
-      if(!x.pqRes||i<(x.pqPri??9)){x.pqRes=j;x.pqPri=i;x.pqTermo=q;x.pqEst='ok';achou=true;salva();render();if(cardX===x)mostraPreco(x);if(i===0||!x.bipou){x.bipou=true;bip(1500)}}}
+      if(!x.pqRes||i<(x.pqPri??9)){x.pqRes=j;x.pqPri=i;x.pqTermo=(!termoDigitado&&x.nomeLoja)||q;x.pqEst='ok';achou=true;salva();render();if(cardX===x)mostraPreco(x);if(i===0||!x.bipou){x.bipou=true;bip(1500)}}}
     catch(e){erro=e&&e.name==='AbortError'?'demorou demais':(e&&e.message)||'sem internet?'}}));
   if(!achou&&!x.pqRes){x.pqEst=erro?'erro':'nada';x.pqErro=erro;x.pqTermo=ts[0]}
   salva();render();if(cardX===x)mostraPreco(x)}
 function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='card '+(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'||x.pqEst==='sem'?'warn':'');
-  const r=x.pqRes;const titulo=x.item||(x.nome?x.nome.split(' · ')[0]:'')||'Código '+x.cod;
-  const sub=[x.nome&&x.item?x.nome:x.nome?x.nome.split(' · ').slice(1).join(' · '):'',x.nome?'':x.buscandoNome?'Buscando o nome do produto…':'Código '+x.cod].filter(Boolean).join(' · ');
+  const r=x.pqRes;const titulo=x.item||x.nomeLoja||(x.nome?x.nome.split(' · ')[0]:'')||'Código '+x.cod;
+  const sub=[x.nome&&(x.item||x.nomeLoja)?(x.nomeLoja&&!x.item?(r&&r.marca)||x.nome.split(' · ').slice(1).join(' · '):x.nome):x.nome?x.nome.split(' · ').slice(1).join(' · '):'',x.nome?'':x.buscandoNome?'Buscando o nome do produto…':'Código '+x.cod].filter(Boolean).join(' · ');
   let corpo='';
   if(r&&r.redes.length){corpo=`<div class="pq">${r.redes.slice(0,6).map((d,i)=>{const p=d.prods[0];return `<div class="r${i===0?' b':''}"><a href="${esc(p.link||d.link)}" target="_blank" rel="noopener">${i===0?'🏆 ':''}${esc(d.m)}</a><span class="v">${esc(pu(p))}</span><small>${esc(p.nome)}${p.porUn!=null?' · '+esc(brl(p.preco)):''}</small></div>`}).join('')}</div>${r.redes.length>6?`<div class="sub" style="margin-top:6px">+ ${r.redes.length-6} redes · <a href="${esc(urlPrecos()+'?q='+encodeURIComponent(x.pqTermo||''))}" target="_blank" rel="noopener">ver todas</a></div>`:''}${x.pqEst==='busca'?'<div class="sub" style="margin-top:6px"><span class="spin"></span>procurando mais…</div>':''}`}
   else if(x.pqEst==='busca')corpo=`<div class="sub" style="margin-top:10px"><span class="spin"></span>Buscando o preço nos mercados… (uns 10 segundos)</div>`;

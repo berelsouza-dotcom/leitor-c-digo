@@ -105,9 +105,11 @@ const cls=x=>x.tipo==='preco'?(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='
 async function nomeOFF(cod){if(st.nomes[cod]!==undefined)return st.nomes[cod];
   try{const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,product_name_pt,brands,quantity`);const j=await r.json();const p=j&&j.product;
     const n=p?[p.product_name_pt||p.product_name,p.brands&&p.brands.split(',')[0],p.quantity].filter(Boolean).join(' · '):'';st.nomes[cod]=n;salva();return n}catch(_){return ''}}
-function sugere(nome){const n=' '+norm(nome)+' ';if(!n.trim())return null;
+/* palavra inteira (aceita plural); palavras longas também batem pelo começo (bisnaguinha ~ bisnaga). Antes "chá" batia com "chapa". */
+function palavraBate(x,ns){return ns.some(p=>p===x||p===x+'s'||p+'s'===x||p===x+'es'||(x.length>=6&&p.length>=6&&p.slice(0,5)===x.slice(0,5)))}
+function sugere(nome){const n=' '+norm(nome)+' ';if(!n.trim())return null;const ns=n.trim().split(' ');
   const cands=cat().l.map(l=>l[0]).concat((cat().d||[]).map(d=>d[0]));let best=null,bs=0;
-  for(const c of cands){const w=norm(c).split(' ').filter(w=>w.length>2&&!['com','sem','para','tipo'].includes(w));if(!w.length)continue;const hit=w.filter(x=>n.includes(' '+x)).length;const sc=hit/w.length;if(sc>bs||(sc===bs&&best&&c.length>best.length)){bs=sc;best=c}}
+  for(const c of cands){const w=norm(c).split(' ').filter(w=>w.length>2&&!['com','sem','para','tipo'].includes(w));if(!w.length)continue;const hit=w.filter(x=>palavraBate(x,ns)).length;const sc=hit/w.length;if(sc>bs||(sc===bs&&best&&c.length>best.length)){bs=sc;best=c}}
   return bs>=.99?best:null}
 
 function render(){

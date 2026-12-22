@@ -132,13 +132,19 @@ function mostra(x){if(x.tipo==='preco')return mostraPreco(x);const c=$('card');c
   ${x.tipo==='novo'?`<div class="sub" style="margin-top:8px">Qual item ${st.modo==='casa'?'da despensa':'da sua lista'} é este? O app aprende e reconhece da próxima vez.</div><div class="chips">${sug?`<button type="button" class="sug" data-as="${esc(sug)}">✓ ${esc(sug)}</button>`:''}${ops.filter(o=>o!==sug).map(o=>`<button type="button" data-as="${esc(o)}">${esc(o)}</button>`).join('')}<button type="button" data-as="">Não está na lista</button></div>`:x.auto?`<div class="chips"><button type="button" data-troca="1">Não é isso? Trocar</button></div>`:''}`;}
 $('card').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(st.modo==='preco'){const x=cardX;if(x&&b.dataset.denovo){x.pqRes=null;x.pqPri=null;buscaPreco(x,true)}return}const x=st.itens[0];if(!x)return;
   if(b.dataset.troca){x.item='';x.auto=false;resolve(x);salva();render();mostra(x);return}
-  if(b.dataset.as!==undefined){const it=b.dataset.as;if(it){x.item=it;st.assoc[x.cod]=it}else{x.item='';x.tipo='fora';x.status='fora da lista';x.sem=true}if(it)resolve(x);salva();render();mostra(x);envia1(x)}};
-$('lista').onclick=e=>{const b=e.target.closest('button');if(st.modo==='preco'){if(b){const i=+b.dataset.m;const x=st.pq[i];st.pq.splice(i,1);salva();render();if(x===cardX)$('card').hidden=true;return}const d=e.target.closest('[data-ver]');if(d&&st.pq[+d.dataset.ver])mostraPreco(st.pq[+d.dataset.ver]);return}if(!b)return;const i=+b.dataset.m;const x=st.itens[i];if(!x)return;x.n--;if(x.n<=0)st.itens.splice(i,1);salva();render();if(i===0)$('card').hidden=true};
+  if(b.dataset.as!==undefined){const it=b.dataset.as;if(it){x.item=it;st.assoc[x.cod]=it}else{x.item='';x.tipo='fora';x.status='fora da lista';x.sem=true}if(it)resolve(x);const trocou=desfaz1(x,x.env||0);salva();render();mostra(x);envia1(x,trocou)}};
+$('lista').onclick=e=>{const b=e.target.closest('button');if(st.modo==='preco'){if(b){const i=+b.dataset.m;const x=st.pq[i];st.pq.splice(i,1);salva();render();if(x===cardX)$('card').hidden=true;return}const d=e.target.closest('[data-ver]');if(d&&st.pq[+d.dataset.ver])mostraPreco(st.pq[+d.dataset.ver]);return}if(!b)return;const i=+b.dataset.m;const x=st.itens[i];if(!x)return;x.n--;if((x.env||0)>x.n)desfaz1(x,x.env-x.n);if(x.n<=0){st.itens.splice(i,1);if(ultimo===x.cod)ultimo=''}salva();render();if(i===0)$('card').hidden=true};
 
 let ac=null;const bip=(f=1200)=>{try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(_){}try{navigator.vibrate&&navigator.vibrate(70)}catch(_){}};
 const planilha=()=>{try{return localStorage.getItem('leitor-planilha')||''}catch(_){return ''}};
 if(!Array.isArray(st.fila))st.fila=[];
-async function envia1(x){if(!topico||!planilha())return;st.fila.push('LEITOR2|'+b64e({m:st.modo,r:[[x.cod,1,x.item||'',x.nome||'',x.sem?1:0]]}));salva();flush()}
+/* leituras guardadas pela versão anterior: já tinham ido para o app */
+if(!st.contaEnv){st.itens.forEach(x=>{if(x.tipo!=='novo'){x.env=x.n;x.envItem=x.item||''}});st.contaEnv=1}
+/* x.env = quantas leituras deste produto o app já recebeu; x.envItem = com que item */
+function manda(r){st.fila.push('LEITOR2|'+b64e({m:st.modo,r:[r]}));salva();flush()}
+async function envia1(x,troca){if(!topico||!planilha())return;const n=x.n-(x.env||0);if(n<=0)return;x.env=x.n;x.envItem=x.item||'';manda([x.cod,n,x.item||'',x.nome||'',x.sem?1:0,troca?1:0])}
+/* tira do app o que já foi enviado (quantidade negativa = desfazer) */
+function desfaz1(x,n){n=Math.min(n,x.env||0);if(n<=0||!topico||!planilha())return false;x.env-=n;manda([x.cod,-n,x.envItem||'','',0]);return true}
 let enviando=false;
 async function flush(){if(enviando||!st.fila.length||!planilha())return;enviando=true;
   try{while(st.fila.length){await fetch(planilha(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:topico,p:st.fila[0]})});st.fila.shift();salva()}}
@@ -169,7 +175,7 @@ function lidoNota(txt){
   const c=$('card');c.hidden=false;
   if(!topico||!planilha()){c.className='card warn';c.innerHTML='<span class="pill">Nota fiscal</span><div>Abra o leitor pelo botão do app Cardápio para a nota ir sozinha.</div>';return}
   st.fila.push('NFCE|'+txt.slice(0,600));salva();flush();
-  c.className='card ok';c.innerHTML='<span class="pill">Nota fiscal ✓</span><h2>Nota enviada</h2><div>O Dell abre a nota na SEFAZ e os itens aparecem no app em uns 15 segundos. Pode ler outra.</div>';
+  c.className='card ok';c.innerHTML='<span class="pill">Nota fiscal ✓</span><h2>Nota enviada</h2><div>O Dell abre a nota na SEFAZ e os itens aparecem no app sozinhos, em geral em menos de 2 minutos. Se a Fazenda não mostrar a nota, o app avisa. Pode ler outra.</div>';
 }
 /* modo Ver preço: lê o código, acha o nome e pergunta ao Apps Script de preços (todas as redes de uma vez) */
 /* vendido por peso (carne, fruta, frios): destaque é o R$/kg; embalado: destaque é o preço da embalagem */

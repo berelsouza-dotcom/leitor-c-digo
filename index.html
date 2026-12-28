@@ -104,6 +104,8 @@ const cls=x=>x.tipo==='preco'?(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='
 /* nome do produto: Open Food Facts (gratuito) e, se ele não conhece, os catálogos de 19 redes pelo Apps Script (?so=nome).
    Só guarda quando acha: antes, um código sem nome ficava sem nome para sempre neste aparelho. */
 Object.keys(st.nomes).forEach(k=>{if(!st.nomes[k])delete st.nomes[k]});
+/* 28/12: por algumas horas uma das redes devolvia um produto qualquer para código que ela não conhecia. Esquece uma vez o que ficou guardado neste aparelho; o que foi ensinado ao app volta pelo catálogo. */
+if(st.limpeza!==1){st.limpeza=1;st.nomes={};st.assoc={};st.pq=[];try{localStorage.removeItem('leitor-pqcache')}catch(_){}salva()}
 async function pega(url,ms){const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal});return await r.json()}finally{clearTimeout(to)}}
 async function nomeOFF(cod){try{const j=await pega(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,product_name_pt,brands,quantity`,8000);const p=j&&j.product;const n=p&&String(p.product_name_pt||p.product_name||'').trim();
   return n?[n,p.brands&&p.brands.split(',')[0].trim(),p.quantity].filter(Boolean).join(' · '):''}catch(_){return ''}}
@@ -175,6 +177,14 @@ async function flush(){if(enviando||!st.fila.length||!planilha())return;enviando
   try{while(st.fila.length){await fetch(planilha(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:topico,p:st.fila[0]})});st.fila.shift();salva()}}
   catch(_){setTimeout(flush,4000)}finally{enviando=false;render()}}
 window.addEventListener('online',flush);
+/* Um quadro tremido pode ser lido com números errados. Só aceita código com dígito verificador certo e lido igual em 2 quadros (3 no código curto, de 8 números, que erra mais).
+   UPC-A (12 números) e EAN-13 com zero na frente são o mesmo produto: fica sempre com 13 números. */
+function digitoOk(c){if(!/^(\d{8}|\d{13})$/.test(c))return false;const a=[...c].map(Number),d=a.pop();return (10-a.reverse().reduce((t,x,i)=>t+x*(i%2?1:3),0)%10)%10===d}
+let visto='',vistoN=0,vistoT=0;
+function quadro(txt){if(st.modo==='nota')return lido(txt);
+  let c=String(txt).replace(/\s/g,'');if(/^\d{12}$/.test(c))c='0'+c;if(!digitoOk(c))return;
+  const t=Date.now();if(c===visto&&t-vistoT<1500)vistoN++;else{visto=c;vistoN=1}vistoT=t;
+  if(vistoN>=(c.length===8?3:2))lido(c)}
 let ultimo='',ultimoT=0;
 async function lido(cod){
   if(st.modo==='nota')return lidoNota(cod);
@@ -183,7 +193,7 @@ async function lido(cod){
   if(st.modo==='preco')return lidoPreco(cod);if(st.enviado){st.itens=[];st.enviado=false}
   let x=st.itens.find(x=>x.cod===cod);
   if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}
-  else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.itens.unshift(x)}
+  else{x={cod,n:1,item:cat().e?.[cod]||(cod[0]==='0'&&cat().e?.[cod.slice(1)])||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.itens.unshift(x)}
   x.buscandoNome=!x.nome;resolve(x);salva();render();mostra(x);bip(x.tipo==='novo'?700:x.tipo==='fora'?950:1250);
   $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   if(x.tipo!=='novo')envia1(x);
@@ -236,9 +246,9 @@ async function buscaPreco(x,forca,termoDigitado){
   salva();render();if(cardX===x)mostraPreco(x)}
 function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='card '+(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'||x.pqEst==='sem'?'warn':'');
   const r=x.pqRes;const titulo=x.item||x.nomeLoja||(x.nome?x.nome.split(' · ')[0]:'')||'Código '+x.cod;
-  const sub=[x.nome&&(x.item||x.nomeLoja)?(x.nomeLoja&&!x.item?(r&&r.marca)||x.nome.split(' · ').slice(1).join(' · '):x.nome):x.nome?x.nome.split(' · ').slice(1).join(' · '):'',x.nome?'':x.buscandoNome?'Buscando o nome do produto…':'Código '+x.cod].filter(Boolean).join(' · ');
-  let corpo='';
-  if(r&&r.redes.length){corpo=`<div class="pq">${r.redes.slice(0,6).map((d,i)=>{const p=d.prods[0];return `<div class="r${i===0?' b':''}"><a href="${esc(p.link||d.link)}" target="_blank" rel="noopener">${i===0?'🏆 ':''}${esc(d.m)}</a><span class="v">${esc(pp(p))}</span><small>${esc(p.nome)}${ps(p)?' · '+esc(ps(p)):''}</small></div>`}).join('')}</div>${r.redes.length>6?`<div class="sub" style="margin-top:6px">+ ${r.redes.length-6} redes · <a href="${esc(urlPrecos()+'?q='+encodeURIComponent(x.pqTermo||''))}" target="_blank" rel="noopener">ver todas</a></div>`:''}${x.pqEst==='busca'?'<div class="sub" style="margin-top:6px"><span class="spin"></span>procurando mais…</div>':''}`}
+  const sub=[x.nome&&(x.item||x.nomeLoja)?(x.nomeLoja&&!x.item?(r&&r.marca)||x.nome.split(' · ').slice(1).join(' · '):x.nome):x.nome?x.nome.split(' · ').slice(1).join(' · '):'',x.buscandoNome?'Buscando o nome do produto…':titulo==='Código '+x.cod?'':'Código '+x.cod].filter(Boolean).join(' · ');
+  let corpo='';const parecidos=r&&r.redes.length&&/^\d{8,14}$/.test(x.cod||'')&&!r.redes.some(d=>d.exato);
+  if(r&&r.redes.length){corpo=`${parecidos?'<div class="aviso" style="margin-top:10px">Nenhum mercado tem este código. Estes são produtos parecidos pelo nome; confira antes de comparar.</div>':''}<div class="pq">${r.redes.slice(0,6).map((d,i)=>{const p=d.prods[0];return `<div class="r${i===0?' b':''}"><a href="${esc(p.link||d.link)}" target="_blank" rel="noopener">${i===0?'🏆 ':''}${esc(d.m)}</a><span class="v">${esc(pp(p))}</span><small>${esc(p.nome)}${ps(p)?' · '+esc(ps(p)):''}</small></div>`}).join('')}</div>${r.redes.length>6?`<div class="sub" style="margin-top:6px">+ ${r.redes.length-6} redes · <a href="${esc(urlPrecos()+'?q='+encodeURIComponent(x.pqTermo||''))}" target="_blank" rel="noopener">ver todas</a></div>`:''}${x.pqEst==='busca'?'<div class="sub" style="margin-top:6px"><span class="spin"></span>procurando mais…</div>':''}`}
   else if(x.pqEst==='busca')corpo=`<div class="sub" style="margin-top:10px"><span class="spin"></span>Buscando o preço nos mercados… (uns 10 segundos)</div>`;
   else if(x.pqEst==='nada')corpo=`<div class="sub" style="margin-top:10px">Nenhum mercado mostrou preço para “${esc(x.pqTermo||'')}”. Tente um nome mais curto abaixo.</div>`;
   else if(x.pqEst==='erro')corpo=`<div class="sub" style="margin-top:10px">Não consegui buscar agora (${esc(x.pqErro||'erro')}). <button type="button" data-denovo="1">Tentar de novo</button></div>`;
@@ -249,7 +259,7 @@ function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='ca
 async function lidoPreco(cod){
   let x=st.pq.find(x=>x.cod===cod);
   if(x){st.pq.splice(st.pq.indexOf(x),1);st.pq.unshift(x)}
-  else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.pq.unshift(x);st.pq.splice(30)}
+  else{x={cod,n:1,item:cat().e?.[cod]||(cod[0]==='0'&&cat().e?.[cod.slice(1)])||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.pq.unshift(x);st.pq.splice(30)}
   resolve(x);x.bipou=false;salva();render();bip(1250);$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   if(x.pqRes&&x.pqEst==='ok'){mostraPreco(x);return}
   if(!x.nome){x.buscandoNome=true;mostraPreco(x);x.nome=await nomeProduto(cod);x.buscandoNome=false}
@@ -263,11 +273,11 @@ async function abre(){
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
     const v=$('v');v.srcObject=stream;$('vw').hidden=false;await v.play();$('go').hidden=true;rodando=true;
     try{const tr=stream.getVideoTracks()[0];const c=tr.getCapabilities?.();if(c&&c.focusMode&&c.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(_){}
-    let det=null;try{if('BarcodeDetector' in window){const f=await BarcodeDetector.getSupportedFormats();if(st.modo==='nota'){if(f.includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}else if(f.includes('ean_13'))det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']})}}catch(_){}
-    if(det){const passo=async()=>{if(!rodando)return;try{const r=await det.detect(v);if(r[0])lido(r[0].rawValue)}catch(_){}setTimeout(passo,150)};passo();return}
-    await carregaZX();const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,st.modo==='nota'?[ZXing.BarcodeFormat.QR_CODE]:[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);const mf=new ZXing.MultiFormatReader();mf.setHints(h);
+    let det=null;try{if('BarcodeDetector' in window){const f=await BarcodeDetector.getSupportedFormats();if(st.modo==='nota'){if(f.includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}else if(f.includes('ean_13'))det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a'].filter(x=>f.includes(x))})}}catch(_){}
+    if(det){const passo=async()=>{if(!rodando)return;try{const r=await det.detect(v);if(r[0])quadro(r[0].rawValue)}catch(_){}setTimeout(passo,150)};passo();return}
+    await carregaZX();const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,st.modo==='nota'?[ZXing.BarcodeFormat.QR_CODE]:[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);const mf=new ZXing.MultiFormatReader();mf.setHints(h);
     const cv=document.createElement('canvas');const cx=cv.getContext('2d',{willReadFrequently:true});let vez=0;
-    const passo=()=>{if(!rodando)return;try{if(v.videoWidth){const w=v.videoWidth,hh=v.videoHeight;const sh=st.modo==='nota'?hh:Math.round(hh*(vez++%2?.6:.35));cv.width=w;cv.height=sh;cx.drawImage(v,0,(hh-sh)/2,w,sh,0,0,w,sh);const r=mf.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(r)lido(r.getText())}}catch(_){}setTimeout(passo,120)};passo();
+    const passo=()=>{if(!rodando)return;try{if(v.videoWidth){const w=v.videoWidth,hh=v.videoHeight;const sh=st.modo==='nota'?hh:Math.round(hh*(vez++%2?.6:.35));cv.width=w;cv.height=sh;cx.drawImage(v,0,(hh-sh)/2,w,sh,0,0,w,sh);const r=mf.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv))));if(r)quadro(r.getText())}}catch(_){}setTimeout(passo,120)};passo();
   }catch(err){$('go').disabled=false;$('go').textContent='Tentar de novo';const c=$('card');c.hidden=false;c.className='card bad';c.innerHTML=`<span class="pill">Câmera</span><div>Não consegui abrir a câmera (${esc((err&&(err.name||err.message))||'erro')}). No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</div>`}
 }
 $('go').onclick=abre;

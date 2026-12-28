@@ -101,10 +101,23 @@ function resolve(x){
   x.tipo='fora';x.status=D?'fora da lista (tem na despensa)':'fora da lista'}
 const cls=x=>x.tipo==='preco'?(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'?'warn':''):x.tipo==='lista'||x.tipo==='casa'||x.tipo==='ja'?'ok':x.tipo==='novo'?'bad':'warn';
 
-/* nome do produto pelo Open Food Facts (gratuito, sem cadastro) */
-async function nomeOFF(cod){if(st.nomes[cod]!==undefined)return st.nomes[cod];
-  try{const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,product_name_pt,brands,quantity`);const j=await r.json();const p=j&&j.product;
-    const n=p?[p.product_name_pt||p.product_name,p.brands&&p.brands.split(',')[0],p.quantity].filter(Boolean).join(' · '):'';st.nomes[cod]=n;salva();return n}catch(_){return ''}}
+/* nome do produto: Open Food Facts (gratuito) e, se ele não conhece, os catálogos de 19 redes pelo Apps Script (?so=nome).
+   Só guarda quando acha: antes, um código sem nome ficava sem nome para sempre neste aparelho. */
+Object.keys(st.nomes).forEach(k=>{if(!st.nomes[k])delete st.nomes[k]});
+async function pega(url,ms){const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal});return await r.json()}finally{clearTimeout(to)}}
+async function nomeOFF(cod){try{const j=await pega(`https://world.openfoodfacts.org/api/v2/product/${cod}.json?fields=product_name,product_name_pt,brands,quantity`,8000);const p=j&&j.product;const n=p&&String(p.product_name_pt||p.product_name||'').trim();
+  return n?[n,p.brands&&p.brands.split(',')[0].trim(),p.quantity].filter(Boolean).join(' · '):''}catch(_){return ''}}
+/* "Creme de Queijo Quatá Light 180g" vira "Creme de Queijo Light · Quatá · 180 g", o mesmo formato do Open Food Facts */
+function arrumaNome(j){const cheio=String(j&&j.nome||'').replace(/\s+/g,' ').trim();if(!cheio)return '';const marca=String(j.marca||'').trim(),tam=String(j.tam||'').trim();
+  let ws=cheio.split(' ');const mk=norm(marca).split(' ').filter(Boolean);
+  if(mk.length)for(let i=1;i+mk.length<=ws.length;i++)if(mk.every((w,k)=>norm(ws[i+k])===w)){ws.splice(i,mk.length);break}
+  const base=ws.join(' ').replace(/\b\d+(?:[.,]\d+)?\s*(kg|g|gr|l|lt|litros?|ml|un|und|unid|unidades)\b\.?/gi,' ').replace(/\s+/g,' ').replace(/(?:\s+(?:de|da|do|com|c|e|-|–))+$/i,'').trim();
+  return base.length<3?cheio:[base,marca,tam].filter(Boolean).join(' · ')}
+async function nomeLojas(cod){try{return arrumaNome(await pega(urlPrecos()+'?cod='+cod+'&so=nome&f=json',20000))}catch(_){return ''}}
+async function nomeProduto(cod){if(st.nomes[cod])return st.nomes[cod];if(deBalanca(cod))return '';
+  const lojas=nomeLojas(cod);const n=(await nomeOFF(cod))||(await lojas);if(n){st.nomes[cod]=n;salva()}return n}
+/* EAN-13 que começa com 2 é etiqueta impressa pela própria loja (açougue, frios, hortifrúti): nenhuma base conhece */
+const deBalanca=cod=>/^2\d{12}$/.test(cod);
 /* palavra inteira (aceita plural); palavras longas também batem se só o final muda (bisnaguinha ~ bisnaga, tomatinho ~ tomate).
    Antes "chá" batia com "chapa" e, pelas 5 primeiras letras, "chocottone" batia com "chocolate". */
 function comeco(a,b){let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;return i}
@@ -133,11 +146,15 @@ function render(){
   $('lista').innerHTML=st.itens.map((x,i)=>`<div class="it ${cls(x)}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nome||'Código '+x.cod)}${x.n>1?' ×'+x.n:''}</b><small>${esc(x.status)}${x.nome&&x.item?' · '+esc(x.nome):''}</small></span><span class="pr">${x.preco?brl(x.preco*x.n):''}</span><button type="button" data-m="${i}" aria-label="desfazer uma leitura">−</button></div>`).join('');
   const auto=!!(topico&&planilha());$('envia').textContent=auto?'Voltar para o app':n?`Terminar e levar para o app (${n})`:'Voltar para o app';$('ct').textContent=(n?n+(n===1?' lido':' lidos'):'')+(auto?(st.fila.length?' · enviando…':' · ✓ indo direto para o app'):'');
 }
-function mostra(x){if(x.tipo==='preco')return mostraPreco(x);const c=$('card');c.hidden=false;c.className='card '+cls(x);
+let cardL=null;
+function mostra(x){if(x.tipo==='preco')return mostraPreco(x);cardL=x;const c=$('card');c.hidden=false;c.className='card '+cls(x);
   const L=lista().filter(l=>!l.c||norm(l.item)===norm(x.item||''));const D=(cat().d||[]).map(d=>d[0]);
   const ops=[...new Set((st.modo==='casa'?D:L.map(l=>l.item).concat(D)))].slice(0,30);const sug=x.sug;
-  c.innerHTML=`<span class="pill">${esc(x.tipo==='novo'?'Produto novo':x.status)}</span><h2>${esc(x.item||x.nome||'Código '+x.cod)}</h2><div class="sub">${esc(x.item?x.nome||'':x.nome?'Código '+x.cod:'Buscando o nome do produto…')}</div>${x.preco?`<div class="preco">${brl(x.preco)}${x.onde?` <span class="sub">no ${esc(x.onde)}</span>`:''}</div>`:''}
-  ${x.tipo==='novo'?`<div class="sub" style="margin-top:8px">Qual item ${st.modo==='casa'?'da despensa':'da sua lista'} é este? O app aprende e reconhece da próxima vez.</div><div class="chips">${sug?`<button type="button" class="sug" data-as="${esc(sug)}">✓ ${esc(sug)}</button>`:''}${ops.filter(o=>o!==sug).map(o=>`<button type="button" data-as="${esc(o)}">${esc(o)}</button>`).join('')}<button type="button" data-as="">Não está na lista</button></div>`:x.auto?`<div class="chips"><button type="button" data-troca="1">Não é isso? Trocar</button></div>`:''}`;}
+  c.innerHTML=`<span class="pill">${esc(x.tipo==='novo'?'Produto novo':x.status)}</span><h2>${esc(x.item||x.nome||'Código '+x.cod)}</h2><div class="sub">${esc(x.item?x.nome||'':x.nome?'Código '+x.cod:x.buscandoNome?'Buscando o nome do produto…':deBalanca(x.cod)?'Etiqueta da balança da loja: o código não diz qual é o produto.':'Nenhuma das bases conhece este código.')}</div>${x.preco?`<div class="preco">${brl(x.preco)}${x.onde?` <span class="sub">no ${esc(x.onde)}</span>`:''}</div>`:''}
+  ${x.tipo==='novo'?`<div class="sub" style="margin-top:8px">Qual item ${st.modo==='casa'?'da despensa':'da sua lista'} é este? O app aprende e reconhece da próxima vez.</div><div class="chips">${sug?`<button type="button" class="sug" data-as="${esc(sug)}">✓ ${esc(sug)}</button>`:''}${ops.filter(o=>o!==sug).map(o=>`<button type="button" data-as="${esc(o)}">${esc(o)}</button>`).join('')}<button type="button" data-as="">Não está na lista</button></div>${x.nome||x.buscandoNome?'':`<form class="busca" id="nomeF"><input id="nomeT" type="text" enterkeyhint="done" maxlength="50" placeholder="Ou digite o nome do produto" aria-label="Nome do produto"><button type="submit">Salvar</button></form>`}`:x.auto?`<div class="chips"><button type="button" data-troca="1">Não é isso? Trocar</button></div>`:''}`;}
+/* nome digitado: vale daqui para a frente, como se fosse uma sugestão tocada */
+$('card').addEventListener('submit',e=>{if(e.target.id!=='nomeF')return;e.preventDefault();const t=$('nomeT').value.replace(/\s+/g,' ').trim();const x=cardL;if(t.length<2||!x)return;$('nomeT').blur();
+  x.nome=t;st.nomes[x.cod]=t;x.item=sugere(t)||t.toLowerCase().slice(0,50);x.auto=true;st.assoc[x.cod]=x.item;resolve(x);salva();render();mostra(x);envia1(x)});
 $('card').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(st.modo==='preco'){const x=cardX;if(x&&b.dataset.denovo){x.pqRes=null;x.pqPri=null;buscaPreco(x,true)}return}const x=st.itens[0];if(!x)return;
   if(b.dataset.troca){x.item='';x.auto=false;resolve(x);salva();render();mostra(x);return}
   if(b.dataset.as!==undefined){const it=b.dataset.as;if(it){x.item=it;st.assoc[x.cod]=it}else{x.item='';x.tipo='fora';x.status='fora da lista';x.sem=true}if(it)resolve(x);const trocou=desfaz1(x,x.env||0);salva();render();mostra(x);envia1(x,trocou)}};
@@ -167,10 +184,10 @@ async function lido(cod){
   let x=st.itens.find(x=>x.cod===cod);
   if(x){x.n++;st.itens.splice(st.itens.indexOf(x),1);st.itens.unshift(x)}
   else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.itens.unshift(x)}
-  resolve(x);salva();render();mostra(x);bip(x.tipo==='novo'?700:x.tipo==='fora'?950:1250);
+  x.buscandoNome=!x.nome;resolve(x);salva();render();mostra(x);bip(x.tipo==='novo'?700:x.tipo==='fora'?950:1250);
   $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   if(x.tipo!=='novo')envia1(x);
-  if(!x.nome||x.tipo==='novo'){const n=x.nome||await nomeOFF(cod);x.nome=n;
+  if(!x.nome||x.tipo==='novo'){const n=x.nome||await nomeProduto(cod);x.nome=x.nome||n;x.buscandoNome=false;
     if(x.tipo==='novo'&&n){const sg=sugere(n);x.item=sg||n.split(' · ')[0].toLowerCase().trim().slice(0,50);x.auto=true;st.assoc[cod]=x.item;resolve(x);envia1(x)}
     salva();render();if(st.itens[0]===x)mostra(x)}
 }
@@ -205,7 +222,7 @@ async function pergunta(q,forca,cod){const c=pqCache();const k=norm(q)+(cod?'#'+
     const c2=pqCache();c2[k]={t:Date.now(),r:j};const ks=Object.keys(c2).sort((a,b)=>c2[b].t-c2[a].t);ks.slice(40).forEach(k=>delete c2[k]);try{localStorage.setItem(PQK,JSON.stringify(c2))}catch(_){}return j}
   finally{clearTimeout(to)}}
 async function buscaPreco(x,forca,termoDigitado){
-  const ts=termoDigitado?[termoDigitado]:termos(x);if(!ts.length){x.pqEst='sem';salva();render();if(cardX===x)mostraPreco(x);return}
+  const ts=termoDigitado?[termoDigitado]:termos(x);if(!ts.length&&/^\d{8,14}$/.test(x.cod||'')&&!deBalanca(x.cod))ts.push('');if(!ts.length){x.pqEst='sem';salva();render();if(cardX===x)mostraPreco(x);return}
   x.pqEst='busca';x.pqTermo=ts[0];render();if(cardX===x)mostraPreco(x);
   let achou=false,erro='';
   const marca=norm((String(x.nome||'').split(' · ').length>2?String(x.nome).split(' · ')[1]:'')||'').split(' ')[0]||'';
@@ -215,7 +232,7 @@ async function buscaPreco(x,forca,termoDigitado){
       if(!j.redes.length)return;
       if(!x.pqRes||i<(x.pqPri??9)){x.pqRes=j;x.pqPri=i;x.pqTermo=(!termoDigitado&&x.nomeLoja)||q;x.pqEst='ok';achou=true;salva();render();if(cardX===x)mostraPreco(x);if(i===0||!x.bipou){x.bipou=true;bip(1500)}}}
     catch(e){erro=e&&e.name==='AbortError'?'demorou demais':(e&&e.message)||'sem internet?'}}));
-  if(!achou&&!x.pqRes){x.pqEst=erro?'erro':'nada';x.pqErro=erro;x.pqTermo=ts[0]}
+  if(!achou&&!x.pqRes){x.pqEst=erro?'erro':ts[0]||x.nomeLoja?'nada':'sem';x.pqErro=erro;x.pqTermo=ts[0]}
   salva();render();if(cardX===x)mostraPreco(x)}
 function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='card '+(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'||x.pqEst==='sem'?'warn':'');
   const r=x.pqRes;const titulo=x.item||x.nomeLoja||(x.nome?x.nome.split(' · ')[0]:'')||'Código '+x.cod;
@@ -225,7 +242,7 @@ function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='ca
   else if(x.pqEst==='busca')corpo=`<div class="sub" style="margin-top:10px"><span class="spin"></span>Buscando o preço nos mercados… (uns 10 segundos)</div>`;
   else if(x.pqEst==='nada')corpo=`<div class="sub" style="margin-top:10px">Nenhum mercado mostrou preço para “${esc(x.pqTermo||'')}”. Tente um nome mais curto abaixo.</div>`;
   else if(x.pqEst==='erro')corpo=`<div class="sub" style="margin-top:10px">Não consegui buscar agora (${esc(x.pqErro||'erro')}). <button type="button" data-denovo="1">Tentar de novo</button></div>`;
-  else if(x.pqEst==='sem')corpo=`<div class="sub" style="margin-top:10px">Não achei o nome deste produto. Digite o nome abaixo para ver o preço.</div>`;
+  else if(x.pqEst==='sem')corpo=`<div class="sub" style="margin-top:10px">${deBalanca(x.cod)?'Esta é uma etiqueta da balança da loja: o código não diz qual é o produto.':'Nenhuma das bases conhece este código.'} Digite o nome abaixo para ver o preço.</div>`;
   c.innerHTML=`<span class="pill">${esc(x.status||'consulta de preço')}</span><h2>${esc(titulo)}</h2><div class="sub">${esc(sub)}</div>${x.preco?`<div class="sub" style="margin-top:4px">O app conhece: <b>${esc(brl(x.preco))}</b>${x.onde?' no '+esc(x.onde):''}</div>`:''}${corpo}
   <form class="busca" id="buscaF"><input id="buscaT" type="search" enterkeyhint="search" value="${esc(x.pqTermo||'')}" placeholder="Nome do produto" aria-label="Buscar outro nome"><button type="submit">🔎</button></form>`;
   $('buscaF').onsubmit=e=>{e.preventDefault();const t=$('buscaT').value.trim();if(t.length<3)return;x.pqRes=null;x.pqPri=null;$('buscaT').blur();buscaPreco(x,false,t)}}
@@ -235,7 +252,7 @@ async function lidoPreco(cod){
   else{x={cod,n:1,item:cat().e?.[cod]||st.assoc[cod]||'',nome:st.nomes[cod]||''};st.pq.unshift(x);st.pq.splice(30)}
   resolve(x);x.bipou=false;salva();render();bip(1250);$('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),250);
   if(x.pqRes&&x.pqEst==='ok'){mostraPreco(x);return}
-  if(!x.nome){x.buscandoNome=true;mostraPreco(x);x.nome=await nomeOFF(cod);x.buscandoNome=false}
+  if(!x.nome){x.buscandoNome=true;mostraPreco(x);x.nome=await nomeProduto(cod);x.buscandoNome=false}
   mostraPreco(x);buscaPreco(x)}
 function carregaZX(){return new Promise((ok,no)=>{if(window.ZXing)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>no(new Error('não consegui carregar o leitor (sem internet?)'));document.head.append(s)})}
 let rodando=false,stream=null;

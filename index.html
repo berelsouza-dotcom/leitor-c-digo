@@ -141,7 +141,7 @@ function render(){
   $('progT').innerHTML=`<b>${noC} de ${L.length}</b> da lista no carrinho`;$('progV').innerHTML=total?`≈ <b>${brl(total)}</b>`:'';$('progB').style.width=(tem?Math.round(noC/L.length*100):0)+'%';
   $('dica').textContent=st.modo==='nota'?'Aponte para o QR code do cupom fiscal. A nota vai sozinha para o app e o Dell lê os itens.':st.modo==='preco'?'Passe o código e veja o preço nos mercados. Não marca nada na lista nem na despensa.':st.modo==='casa'?'Cada leitura tira 1 embalagem da despensa. O que acabar vai para a lista.':'Cada leitura marca o item como comprado na lista.';
   if(st.modo==='preco'){$('lidosT').hidden=!st.pq.length;$('lidosT').textContent='Consultados agora';$('ct').textContent=st.pq.length?st.pq.length+(st.pq.length===1?' consultado':' consultados'):'';$('envia').textContent='Voltar para o app';
-    $('lista').innerHTML=st.pq.map((x,i)=>{const b=x.pqRes&&x.pqRes.redes[0];return `<div class="it ${cls(x)}" data-ver="${i}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nomeLoja||(x.nome||'').split(' · ')[0]||'Código '+x.cod)}</b><small>${b?'mais barato: '+esc(b.m):x.pqEst==='busca'?'buscando…':x.pqEst==='nada'?'sem preço nos sites':esc(x.status)}</small></span><span class="pr">${b?esc(pp(b.prods[0])):''}</span><button type="button" data-m="${i}" aria-label="tirar da lista">−</button></div>`}).join('');return}
+    $('lista').innerHTML=st.pq.map((x,i)=>{const ig=iguais(x),b=ig.find(d=>!esgotado(d.prods[0]));return `<div class="it ${cls(x)}" data-ver="${i}"><span class="dot"></span><span class="nm"><b>${esc(x.item||x.nomeLoja||(x.nome||'').split(' · ')[0]||'Código '+x.cod)}</b><small>${b?'mais barato: '+esc(b.m):x.pqEst==='busca'?'buscando…':x.pqEst==='ok'&&ig.length?'sem estoque':x.pqEst==='nada'||x.pqEst==='ok'?'nenhum mercado tem':esc(x.status)}</small></span><span class="pr">${b?esc(pp(b.prods[0])):''}</span><button type="button" data-m="${i}" aria-label="tirar da lista">−</button></div>`}).join('');return}
   $('lidosT').textContent='Lidos agora';
   const n=st.itens.reduce((a,x)=>a+x.n,0);$('ct').textContent=n?n+(n===1?' lido':' lidos'):'';
   $('lidosT').hidden=!st.itens.length;
@@ -218,6 +218,33 @@ const pesado=p=>/pre[cç]o por kg|\bpor kg\b|\/\s*kg\b|granel|peso vari/i.test(p
 const pp=p=>pesado(p)?pu(p):brl(p.preco);
 const ps=p=>!pesado(p)&&p.porUn!=null&&p.t?pu(p):'';
 const pu=p=>p.porUn==null||!p.t?brl(p.preco):p.t.u==='un'?brl(p.porUn)+'/un':brl(p.porUn*1000)+(p.t.u==='g'?'/kg':'/L');
+/* Quem tem o mesmo código é o mesmo produto. As outras redes são achadas pelo nome: só contam como o mesmo se têm o mesmo tamanho,
+   todas as palavras do nome e nenhuma palavra a mais que mude o produto (outra marca, sabor, vinícola).
+   Decisão do André (28/12): na consulta pelo código, produto parecido não aparece. */
+const NEUTRAS=new Set('com sem de do da dos das em no na e o a ao para tipo original tradicional classico especial preco garrafa pet lata caixa cx pacote pct pote copo vidro bandeja bdj embalagem unidade unidades unis unid und un litro litros lt kg gr ml caixinha fresco fresca frescos frescas fechado abre facil'.split(' '));
+const semNota=n=>String(n||'').replace(/\((?:sem estoque|pre[cç]o por)[^)]*\)/gi,' ');
+const raiz=w=>w.length>3?w.replace(/s$/,''):w;
+const palavrasDe=n=>[...new Set(norm(semNota(n).replace(/['’`´]/g,'').replace(/\d+(?:[.,]\d+)?\s*(?:kg|g|gr|l|lt|litros?|ml|un|und|unid|unis|unidades?)\b/gi,' ')).split(' ').filter(w=>w.length>1&&!/^\d+$/.test(w)&&!NEUTRAS.has(w)).map(raiz))];
+/* se uma das referências diz isto, o produto tem que dizer também (há loja que cadastra só "Leite Sem Lactose Italac 1L") */
+const DEFINEM=/^(integral|semidesnatado|desnatado|liquido|po|light|diet|zero|refinado|cristal|demerara|refil|branco|tinto|rose|seco|suave)$/;
+const semWord=/\b(?:sem|zero|diet|light)\b/g;
+const variante=n=>[...new Set(norm(semNota(n)).match(semWord)||[])].map(w=>w==='zero'?'sem':w).sort().join();
+function tamDe(n){const m=semNota(n).match(/(\d+(?:[.,]\d+)?)\s*(kg|gr?|lt?|litros?|ml)\b/i);if(!m)return null;const q=parseFloat(m[1].replace(',','.')),u=m[2].toLowerCase();return {q:/^(kg|l|lt|litros?)$/.test(u)?q*1000:q,u:/^(l|lt|litros?|ml)$/.test(u)?'ml':'g'}}
+const qtUn=n=>{const m=semNota(n).match(/(\d+)\s*(?:un|und|unid|unis|unidades?)\b/i);return m?+m[1]:0};
+function ehMesmo(nome,refs){const ws=palavrasDe(nome),t=tamDe(nome),q=qtUn(nome),todas=new Set(refs.flatMap(palavrasDe));
+  if(ws.some(w=>!todas.has(w))||[...todas].some(w=>DEFINEM.test(w)&&!ws.includes(w)))return false;
+  if(q>1&&!refs.some(r=>qtUn(r)===q))return false;
+  return refs.some(r=>{const rt=tamDe(r),rw=palavrasDe(r);if(!rw.length||!rw.every(w=>ws.includes(w))||variante(r)!==variante(nome))return false;
+    if(rt||t)return !!(rt&&t&&rt.u===t.u&&Math.abs(rt.q-t.q)<=rt.q*.02);return qtUn(r)===q})}
+const esgotado=p=>/sem estoque/i.test(p.nome);
+/* nomes que valem como referência: os das redes que têm este código; sem nenhuma, o nome que as bases deram */
+function refsDe(x){const r=x.pqRes||{redes:[]};const e=r.redes.filter(d=>d.exato).flatMap(d=>d.prods.map(p=>p.nome));return e.length?e:[r.nome||x.nomeLoja||(x.nome||'').split(' · ').join(' ')||x.item].filter(Boolean)}
+/* redes com o mesmo produto, da mais barata para a mais cara; na busca digitada valem todas */
+function iguais(x){const r=x.pqRes;if(!r)return [];if(x.pqDig)return r.redes;
+  const refs=refsDe(x);
+  const ig=[];r.redes.forEach(d=>{const p=d.exato?d.prods[0]:d.prods.find(p=>!esgotado(p)&&ehMesmo(p.nome,refs))||d.prods.find(p=>ehMesmo(p.nome,refs));if(p)ig.push({...d,prods:[p]})});
+  const kg=ig.some(d=>pesado(d.prods[0])),v=d=>kg&&d.prods[0].porUn!=null?d.prods[0].porUn:d.prods[0].preco;
+  ig.sort((a,b)=>esgotado(a.prods[0])-esgotado(b.prods[0])||v(a)-v(b));return ig}
 let cardX=null;const PQK='leitor-pqcache';
 const pqCache=()=>{try{return JSON.parse(localStorage.getItem(PQK))||{}}catch(_){return {}}};
 function termos(x){const ts=[];const off=String(x.nome||'').split(' · ');const nm=(off[0]||'').replace(/\s+/g,' ').trim();const marca=off.length>2?off[1]:off.length===2&&!/\d/.test(off[1])?off[1]:'';const tam=off.find(p=>/\d\s*(kg|g|ml|l|un)\b/i.test(p))||'';
@@ -233,7 +260,7 @@ async function pergunta(q,forca,cod){const c=pqCache();const k=norm(q)+(cod?'#'+
   finally{clearTimeout(to)}}
 async function buscaPreco(x,forca,termoDigitado){
   const ts=termoDigitado?[termoDigitado]:termos(x);if(!ts.length&&/^\d{8,14}$/.test(x.cod||'')&&!deBalanca(x.cod))ts.push('');if(!ts.length){x.pqEst='sem';salva();render();if(cardX===x)mostraPreco(x);return}
-  x.pqEst='busca';x.pqTermo=ts[0];render();if(cardX===x)mostraPreco(x);
+  x.pqEst='busca';x.pqDig=!!termoDigitado;x.pqTermo=ts[0];render();if(cardX===x)mostraPreco(x);
   let achou=false,erro='';
   const marca=norm((String(x.nome||'').split(' · ').length>2?String(x.nome).split(' · ')[1]:'')||'').split(' ')[0]||'';
   await Promise.all(ts.map(async(q,i)=>{try{const j=await pergunta(q,forca,!termoDigitado&&i===0&&/^\d{8,14}$/.test(x.cod||'')?x.cod:'');
@@ -242,13 +269,21 @@ async function buscaPreco(x,forca,termoDigitado){
       if(!j.redes.length)return;
       if(!x.pqRes||i<(x.pqPri??9)){x.pqRes=j;x.pqPri=i;x.pqTermo=(!termoDigitado&&x.nomeLoja)||q;x.pqEst='ok';achou=true;salva();render();if(cardX===x)mostraPreco(x);if(i===0||!x.bipou){x.bipou=true;bip(1500)}}}
     catch(e){erro=e&&e.name==='AbortError'?'demorou demais':(e&&e.message)||'sem internet?'}}));
+  /* nome comprido: a primeira busca usa só o começo ("vinho argentino red blend"); procura também pelo final, que distingue o produto, e soma só quem tem o mesmo */
+  if(!termoDigitado&&x.pqRes&&x.nomeLoja){const ws=palavrasDe(x.nomeLoja),t=(x.nomeLoja.match(/\d+(?:[.,]\d+)?\s*(?:kg|gr?|lt?|litros?|ml)\b/i)||[''])[0],fim=norm(x.nomeLoja).split(' ').filter(w=>ws.slice(-2).includes(raiz(w))),tem=new Set(iguais(x).map(d=>d.m));
+    if(ws.length>4)try{x.pqEst='busca';render();if(cardX===x)mostraPreco(x);
+      const j=await pergunta([...new Set(fim)].concat(t||[]).join(' '),forca);const refs=refsDe(x);
+      const novas=j.redes.filter(d=>!tem.has(d.m)&&d.prods.some(p=>ehMesmo(p.nome,refs)));if(novas.length){const ms=new Set(novas.map(d=>d.m));x.pqRes={...x.pqRes,redes:x.pqRes.redes.filter(d=>!ms.has(d.m)).concat(novas)}}}catch(_){}
+    x.pqEst='ok'}
   if(!achou&&!x.pqRes){x.pqEst=erro?'erro':ts[0]||x.nomeLoja?'nada':'sem';x.pqErro=erro;x.pqTermo=ts[0]}
   salva();render();if(cardX===x)mostraPreco(x)}
 function mostraPreco(x){cardX=x;const c=$('card');c.hidden=false;c.className='card '+(x.pqEst==='ok'?'ok':x.pqEst==='nada'||x.pqEst==='erro'||x.pqEst==='sem'?'warn':'');
   const r=x.pqRes;const titulo=x.item||x.nomeLoja||(x.nome?x.nome.split(' · ')[0]:'')||'Código '+x.cod;
   const sub=[x.nome&&(x.item||x.nomeLoja)?(x.nomeLoja&&!x.item?(r&&r.marca)||x.nome.split(' · ').slice(1).join(' · '):x.nome):x.nome?x.nome.split(' · ').slice(1).join(' · '):'',x.buscandoNome?'Buscando o nome do produto…':titulo==='Código '+x.cod?'':'Código '+x.cod].filter(Boolean).join(' · ');
-  let corpo='';const parecidos=r&&r.redes.length&&/^\d{8,14}$/.test(x.cod||'')&&!r.redes.some(d=>d.exato);
-  if(r&&r.redes.length){corpo=`${parecidos?'<div class="aviso" style="margin-top:10px">Nenhum mercado tem este código. Estes são produtos parecidos pelo nome; confira antes de comparar.</div>':''}<div class="pq">${r.redes.slice(0,6).map((d,i)=>{const p=d.prods[0];return `<div class="r${i===0?' b':''}"><a href="${esc(p.link||d.link)}" target="_blank" rel="noopener">${i===0?'🏆 ':''}${esc(d.m)}</a><span class="v">${esc(pp(p))}</span><small>${esc(p.nome)}${ps(p)?' · '+esc(ps(p)):''}</small></div>`}).join('')}</div>${r.redes.length>6?`<div class="sub" style="margin-top:6px">+ ${r.redes.length-6} redes · <a href="${esc(urlPrecos()+'?q='+encodeURIComponent(x.pqTermo||''))}" target="_blank" rel="noopener">ver todas</a></div>`:''}${x.pqEst==='busca'?'<div class="sub" style="margin-top:6px"><span class="spin"></span>procurando mais…</div>':''}`}
+  let corpo='';const ig=iguais(x);
+  const linha=(d,cl)=>{const p=d.prods[0];return `<div class="r${cl==='b'?' b':''}"><a href="${esc(p.link||d.link)}" target="_blank" rel="noopener">${cl==='b'?'🏆 ':''}${esc(d.m)}</a><span class="v">${esc(pp(p))}</span><small>${esc(p.nome)}${ps(p)?' · '+esc(ps(p)):''}</small></div>`};
+  if(r&&r.redes.length){corpo=`${ig.length?`<div class="pq">${ig.map((d,i)=>linha(d,i===0&&!esgotado(d.prods[0])?'b':'')).join('')}</div>`:x.pqEst==='busca'?'':'<div class="sub" style="margin-top:10px">Nenhum mercado mostrou preço para este produto exato.</div>'}
+    ${x.pqEst==='busca'?'<div class="sub" style="margin-top:6px"><span class="spin"></span>procurando mais…</div>':''}`}
   else if(x.pqEst==='busca')corpo=`<div class="sub" style="margin-top:10px"><span class="spin"></span>Buscando o preço nos mercados… (uns 10 segundos)</div>`;
   else if(x.pqEst==='nada')corpo=`<div class="sub" style="margin-top:10px">Nenhum mercado mostrou preço para “${esc(x.pqTermo||'')}”. Tente um nome mais curto abaixo.</div>`;
   else if(x.pqEst==='erro')corpo=`<div class="sub" style="margin-top:10px">Não consegui buscar agora (${esc(x.pqErro||'erro')}). <button type="button" data-denovo="1">Tentar de novo</button></div>`;
